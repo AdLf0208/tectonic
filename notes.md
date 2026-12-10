@@ -1,4 +1,4 @@
-# Tectonic — port notes (first slice)
+# Tectonic — port notes (slice 4: `level_reset` re-check at `11cd443`)
 
 Skills: superpowers/using-superpowers, brainstorming, writing-plans, test-driven-development, systematic-debugging, verification-before-completion; BeautifulRust/rust-best-practices
 
@@ -10,10 +10,12 @@ assets, plus the registrar declarations the pin can express; agent code only
 where the registrar traits need it. No renderer, no dimension entity, no new
 vanilla hook. Owner request 2026-11-24.
 
-**Pin:** Horizon `0a875da91dbb0fdcb7ba8c42c11341aa229af51a` + horizon-mixins
+**Pin:** Horizon `11cd4438f756aa5ed1fb90802dfde0cf7a9e38be` + horizon-mixins
 `e59da9094f0c2fdda6c627fe9eff22dec6a906f0`, `api = "0.2"`, game 26.3, package
-format `native-1`. Do not repin mid-wave (the new nightly `f1bb66f353cf…` adds
-`levels_reset` but R11 refuses the manifest key — see `blocked(level_reset:R11)`).
+format `native-1` (re-cut 2026-12-09; the retired `0a875da` assets 404). The
+`levels_reset` hook now exists and the pin's own checker accepts `[native]
+level_reset` — R11 is closed — but terrain replacement is
+`blocked(level_reset:no-shippable-override-channel)` (see the slice below).
 
 **Licence: MIT (rank 0).** `META-INF/neoforge.mods.toml` says `license = "MIT"`
 (verbatim), and the Modrinth project `lWDHr9jE` declares MIT. The upstream
@@ -29,6 +31,88 @@ every carried JSON byte is provenance-checked in `PROVENANCE.md`.
 jar's own `neoforge.mods.toml` declares `version = "3.0.28"` and
 `versionRange = "[1.21, 1.21.1]"` (the 1.21.1 NeoForge line). Both are recorded;
 the jar's declaration is the authority for its contents.
+
+## Reviewer #1840 fix (carried in 0.1.1)
+
+The retired format kept a top-level `ported_from` record in `compatibility.json`
+(evidence: `ports/_shared/horizon-mods/publish/mvs/compatibility.json`). The
+pinned `cargo-horizon-mod` **refuses** a literal `[ported_from]` table in
+`horizon-mod.toml`; measured verbatim on 2026-11-24:
+
+```
+error: horizon-mod.toml: TOML parse error at line 19, column 2
+   |
+19 | [ported_from]
+   |  ^^^^^^^^^^^
+unknown field `ported_from`, expected one of `id`, `name`, `version`,
+`description`, `authors`, `license`, `license_url`, `credits`, `homepage`,
+`issues`, `api`, `side`, `capabilities`, `namespaces`, `dependencies`,
+`incompatible`, `discouraged`, `load_before`, `jar`, `native`, `wasm`,
+`wasm_memory_mib`, `internals`, `inject`, `properties`
+```
+
+So the same record travels in the supported generic `[properties]` table as
+`ported_from_id = "tectonic"`, `ported_from_version = "3.0.32"`,
+`ported_from_licence = "MIT"`, `ported_from_url =
+"https://github.com/Apollounknowndev/tectonic"`, plus the top-level `license`,
+`license_url`, `homepage` and `credits` fields. `cargo horizon-mod check`
+accepts the manifest (106 API items, *Made for 0a875da*). The published 0.1.0
+bytes stay as history; only this version carries the record.
+
+## Documented deviations in the `config_noise` sampler (measured, not guessed)
+
+- `surface.json` at `0a875da` has noise handles only for *block* queries
+  (`NoiseBlock::is_solid`, `NoiseColumn::get`); there is no `Noise::sample`-style
+  handle and no density-graph lookup inside `DensityFunctionType::decode`.
+  `runtime.rs` therefore carries a pure, stateless seeded gradient-noise
+  sampler using the artefact's exact `firstOctave`/`amplitudes` for the four
+  carried noises. It is **not** bit-identical to vanilla Perlin; the in-game
+  assertion is that a named-noise node differs from a constant control, which
+  a fall-through sampler cannot do.
+- The two string shifts (`minecraft:shift_x`/`shift_z`) are carried verbatim as
+  `Shift::Density(id)` but sample as `0`: the pin cannot decode those vanilla
+  density functions from inside `decode`. The two numeric shifts (`0`) in
+  `island_a`/`island_b` are exact.
+- The two nested nodes (`temperature`, `vegetation`) name **vanilla** noises that
+  the carried pack does not define. Since slice 3 their sampler takes the octave
+  shape from the prepared 26.3 resources
+  (`data/minecraft/worldgen/noise/temperature.json`: `base_octave -10`,
+  `amplitude_modifiers [1.5, 0, 1, 0, 0, 0]`; `vegetation.json`: `base_octave -8`,
+  `[1, 1, 0, 0, 0, 0]`). Trailing zero modifiers are inert and `base_amplitude`
+  cancels in the normalised sum. This is still a stateless seeded gradient noise,
+  **not** bit-identical vanilla Perlin; the assertion is a finite value that is
+  neither the `0.0` config fall-through nor the constant control, never a claim
+  of vanilla amplitude parity.
+- The pin exposes no seed reader to a command, so `/tectonic density` uses the
+  e2e world's seed (`20261105`) explicitly and prints it in its reply.
+
+## Slice 3 — the seven carried `config_noise` nodes, as read from the data
+
+All seven files live in
+`data/tectonic/worldgen/density_function/__constants/noise/`. Each was read
+verbatim from the carried pack before any alias was added; the table is the rule
+the decoder and the readout implement, not a guess from the mod's name:
+
+| file (alias) | outer type | nested `noise` | `key` | shift_x / shift_z |
+|---|---|---|---|---|
+| `continents.json` | `tectonic:config_noise` | `tectonic:parameter/continentalness` | `continents` | `"minecraft:shift_x"` / `"minecraft:shift_z"` |
+| `erosion.json` | `tectonic:config_noise` | `tectonic:parameter/erosion` | `erosion` | strings |
+| `ridge.json` | `tectonic:config_noise` | `tectonic:parameter/ridge` | `ridge` | strings |
+| `island_a.json` | `tectonic:config_noise` | `tectonic:island/continents_a` | `island` | `0` / `0` |
+| `island_b.json` | `tectonic:config_noise` | `tectonic:island/continents_b` | `island` | `0` / `0` |
+| `temperature.json` | `minecraft:flat_cache` → `argument` | `minecraft:temperature` | `temperature` | strings |
+| `vegetation.json` | `minecraft:flat_cache` → `argument` | `minecraft:vegetation` | `vegetation` | strings |
+
+Slice 3 added the four missing readout entries (`erosion`, `ridge`, `island_b`,
+`vegetation`) and the vanilla octave shapes for `minecraft:temperature` and
+`minecraft:vegetation`. The three earlier entries (`continents`, `island_a`,
+`temperature`) were already carried; the **nested temperature sample** was the
+defect — with the fallback `(0, [1.0])` shape it sampled exactly `0.0` at every
+integer coordinate, indistinguishable from a `config_constant` fall-through.
+The red test `nested_temperature_sample_is_not_a_config_fall_through` pinned
+that (`left: 0.0 / right: 0.0`) before the fix. `resolve_id` keeps taking a
+`word` because this pin refuses `<id:id>`/`text` in a mod command (the whole
+`/tectonic` tree vanished with those usages — `density-diag.log`).
 
 ## Jar inventory (measured with `unzip -l`, before any family was chosen)
 
@@ -104,6 +188,35 @@ vanilla terrain and cannot be expressed at this pin (see Gaps).
 
 ## Gaps / blocked symbols (measured, not guessed)
 
+### Slice 4 closing `blocked(level_reset:R11)` → `blocked(level_reset:no-shippable-override-channel)` (2026-12-09)
+
+At `11cd443` both old measurements are retracted: the surface has `hook:levels_reset` +
+`RuntimeLevels::reset_vanilla` + `LevelsResetEvent`, and the pin's own `cargo-horizon-mod`
+**accepts** `[native] level_reset = true` (proof: `check` exit 0, "Made for 11cd443", 3 hooks —
+`ports/_shared/evidence/tectonic/repin-11cd443/r11-recheck.log`). The earlier refusal was the stale
+`~/.cargo/bin` tool (mtime 2026-11-18), not the pin.
+
+The slice then implemented the reset: a pure `runtime::plan_reset`/`ResetReason` decision
+(TDD, red→green, kept in `carry-work/level-reset-hook/runtime-with-reset-plan.rs.txt`), a per-save
+marker under `horizon-mod-data/tectonic/`, `server_started` opening an empty holding level and asking
+`reset_vanilla`, `levels_reset` recording the marker and closing the holder, and a
+`/tectonic resetlevel [seed]` operator command (all kept in
+`carry-work/level-reset-hook/lib-with-level-reset.rs.txt`). The 22 vanilla override files were carried
+through the pin's own `horizon-port-pack upgrade-datapack` into 26.3 shape
+(`carry-work/minecraft-overrides-26.3/`: `firstOctave`→`base_octave`, `surface_rule`→`material_rule`,
+17-name router→8 names + `aquifers`).
+
+But the override set **cannot ship**, so the hook would reset vanilla to vanilla: the `.hmod` package
+fence (`crates/horizon-mod-package/src/content.rs::check_namespace`) allows namespace `minecraft` only
+for `tags/` and atlases; `namespaces = ["minecraft"]` is refused; `data_pack_files` reads only
+registry-table kinds, not worldgen; and `register_dimension` refuses a vanilla level. `reset_vanilla`
+regenerates from the **world's** packs, which a mod cannot add to. Full measurement:
+`carry-work` + `ports/_shared/evidence/tectonic/repin-11cd443/namespace-fence.log`. The hook and the
+upgraded data are therefore **withdrawn from the shipped package** (0.1.3 is a straight re-pin of the
+0.1.2 content port) and kept as local evidence. **Do not re-open this as an R11 question**; the wall is
+the package namespace fence, and it needs a pin-side channel (a bundled world datapack a mod may
+contribute, or a mod chunk generator that can read a density graph) before the slice can ship.
+
 - **`blocked(level_reset:R11)`** — terrain replacement. Two measurements:
   1. `ports/_shared/sdk/0a875da/surface.json` has **0** matches for
      `levels_reset`, `RuntimeLevels::reset_vanilla`, `can_survive_v2`,
@@ -116,15 +229,19 @@ vanilla terrain and cannot be expressed at this pin (see Gaps).
   packed**; carrying them without a level reset would silently change a saved
   world's terrain on reload, which is not the mod's documented behaviour.
 
-- **`blocked(no-nested-density-decode)`** — three of the four custom density
-  function types (`tectonic:invert`, `tectonic:config_clamp`,
-  `tectonic:config_noise`) wrap child density functions or sample a named noise.
-  The pin's whole custom-type surface is
+- **`tectonic:config_noise` — unblocked in 0.1.1.** The pin's custom-type
+  surface is still only
   `fn decode(&self, json: &str) -> Result<Arc<dyn DensityFunction>, String>`
-  (`ports/_shared/sdk/0a875da/api-source/crates/horizon-mod-vocab/src/world/density_function.rs:15-20`);
-  there is no helper to decode a nested node or to sample a named noise, and no
-  `Noise` handle in `surface.json`. `tectonic:config_constant` **is** expressible
-  (plain key → value) and is registered in slice 1.
+  (`ports/_shared/sdk/0a875da/crates/horizon-mod-vocab/src/world/density_function.rs:15-20`),
+  with no child-node helper and no `Noise::sample` handle. Slice 2 supplies both
+  in the port's own `runtime.rs`: a pure JSON child-object decoder (including
+  `flat_cache` → `argument`) and a stateless seeded sampler using the artefact's
+  octave/amplitude values. The deviations (no vanilla Perlin parity, string
+  shifts sample as 0, fixed seed) are recorded above.
+- **`blocked(no-nested-density-decode)`** — the remaining two custom density
+  function types, `tectonic:invert` (1 file) and `tectonic:config_clamp` (1 file),
+  live only in the blocked vanilla-override set; no active base-pack node uses
+  them, so they stay unregistered with the measured symbol-level reason above.
 
 - **`blocked(no-placement-modifier-registrar)`** — the `overlay.ore_fix` pack
   uses `tectonic:height_stabilized_count` (11 placed-feature files) and the
@@ -153,39 +270,68 @@ vanilla terrain and cannot be expressed at this pin (see Gaps).
 | density function data (130 files) | carried | `data/tectonic/worldgen/density_function/`; unit data-contract test |
 | noise data (43 files) | carried | `data/tectonic/worldgen/noise/` |
 | `tectonic:config_constant` density type | registered | `src/runtime.rs` default table + `src/lib.rs` `Hooks::register` |
-| `tectonic:config_noise`, `invert`, `config_clamp` | `blocked(no-nested-density-decode)` | trait signature, no child decode / noise handle |
+| `tectonic:config_noise` (7 nodes) | registered + sampled + in-game parity | `src/runtime.rs` child decoder + seeded sampler; all seven aliases read in game (including both `flat_cache` → `argument` nodes) |
+| `tectonic:invert`, `tectonic:config_clamp` | `blocked(no-nested-density-decode)` | trait signature; only in the blocked vanilla-override set |
 | configured + placed features (4 files) | carried | 1.21.1 → 26.3 shape upgrade, in-game `/place feature` assertion |
 | tags (2 files) | carried | verbatim; empty `values` is upstream's state |
 | lang (`en_us.json`) | carried | `assets/tectonic/lang/en_us.json` |
-| vanilla overworld noise/noise-settings overrides (27 files) | `blocked(level_reset:R11)` | two measurements above |
+| vanilla overworld noise/noise-settings overrides (22 files) | `blocked(level_reset:no-shippable-override-channel)` | upgraded to 26.3 shape and proven by the pin's own converter, but the `.hmod` namespace fence refuses `data/minecraft/worldgen`; kept in `carry-work/` (slice 4) |
 | `tectonic:height_stabilized_count` overlay (11 files) | `blocked(no-placement-modifier-registrar)` | no registrar for placement modifiers |
 | Lithostitched modifiers (9 files) | `blocked(no-lithostitched-registrar)` | no decoder at this pin |
 | Java mixins / config GUI / command / jarjar libs | not ported (out of tier) | code in the Java core, no equivalent hook |
 
-## Verification (fresh, 2026-11-24)
+## Verification at 11cd443 (2026-12-09, slice 4)
 
-Pin `0a875da…`, mixins `e59da909…`, package **`tectonic.hmod` 68,761 B,
-SHA-256 `d90204c996bbeef08dfdf54b2ed345124dadfda4c49ffae8e886fe9e155e945f`,
-153 entries**. Full table in [`VALIDATION.md`](VALIDATION.md).
+Package **`tectonic.hmod` 79,297 B, SHA-256 `c0909adabfcbb2de636f3721b9e68a5582f0b46ac5e6dc44d482cccc1761d876`**
+(version **0.1.3**). Full table in
+[`ports/_shared/evidence/tectonic/repin-11cd443/REPORT.md`](../../_shared/evidence/tectonic/repin-11cd443/REPORT.md).
+
+- `cargo test --offline` **14 passed, 0 failed**; `cargo clippy --all-targets --offline -- -D warnings`
+  **exit 0, 0 warnings**; `cargo fmt --check` **exit 0**.
+- `tools/carry.py --check` **OK** (144 base files + lang; 26.3 shapes; `data/minecraft` absent — fenced;
+  `carry-work/minecraft-overrides-26.3/` holds the 22 upgraded files).
+- Pin tool `check tectonic.hmod`: **0.1.3, native-1/11cd443…/e59da909…, 79,297 B, sha c0909ada…**.
+  `fits tectonic.hmod --build 11cd443`: **`11cd443  made for`**.
+- e2e (`e2e-repin-{default,selftest,control}.log`): default `PASS`/`EXIT:0` (seven `config_noise` nodes
+  finite and distinct, carried feature + tag), control `FAIL`/`EXIT:1` (feature id unknown),
+  `SELFTEST=1` `FAIL`/`EXIT:1`. `check-e2e-logs.py tectonic --strict` → `logs=3 ok=3 …`, exit 0.
+
+### Historical verification (2026-11-24, pin 0a875da)
+
+Pin `0a875da…`, mixins `e59da909…`, package **`tectonic.hmod` 79,139 B,
+SHA-256 `0db0238a926603358ec37574b3ce5a8f26790cab811b69abeb9d334b5e7d505a`,
+153 entries** (version **0.1.2**). Full table in [`VALIDATION.md`](VALIDATION.md).
 
 - `tools/carry.py --check` was **red before the carry** (8 problems: 0 density
   functions, 0 noise, 0 features, 0 placed features, 0 tags, no lang, no
   registered type, 25 missing config keys) and **green after** (144 files + 1
-  lang, 25 keys, 26.3 shapes, blocked families absent).
-- A Rust data-contract test was red first with `wrong default for ocean_depth`
-  (1 failed / 4 passed) with one default broken, then green **5 passed** after
-  restoring the upstream value. `cargo clippy --all-targets -- -D warnings`
-  clean, `rustfmt --check` clean.
-- `cargo horizon-mod check` (source): *13 API items, Made for 0a875da*.
-  Package check: *0.1.0, native-1/0a875da…, 68,761 bytes, sha d90204c9…*.
-- `fits --build 0a875da`: **`0a875da  made for`**. `fits --build 0b14f8a`:
-  **red, naming 7 removed symbols** (`register_density_function_type`,
-  `DensityFunction::{range,sample,varies_with_y}`, `DensityFunctionType::decode`,
-  the `DensityFunction`/`DensityFunctionType` traits) — the expected result for
-  an API added at our pin, not a package defect.
-- `verify-sdk-package.py tectonic` → **1/1**; `check-e2e-logs.py tectonic-e2e
-  --strict` → `logs=4 ok=4 missing-exit=0 bad-exit=0`; `check-skills.py --notes
-  ports/tectonic --strict` → PASS.
+  lang, 25 keys, 26.3 shapes, blocked families absent); the carried data is
+  unchanged by slice 3.
+- Slice 3's nested-parity tests were **red first** with 3 failures among 14
+  tests (`no readout alias resolves for erosion`, `no readout alias resolves
+  for vegetation`, and the nested temperature fall-through
+  `left: 0.0 / right: 0.0` — verbatim in
+  `ports/_shared/evidence/tectonic/density-nested-red.log`), then green
+  **14 passed, 0 failed** after the four aliases and the two vanilla noise
+  definitions (`density-nested-green-draft.log`; `sdk-test.log` regenerated
+  from the final tree). `cargo clippy --all-targets -- -D warnings` clean
+  (`density-nested-clippy.log`), `rustfmt --edition 2024 --check src/{lib,runtime}.rs`
+  clean.
+- `cargo horizon-mod check` (source): *106 API items, Made for 0a875da*
+  (`density-nested-source-check.log`). Package check: *0.1.2, native-1/0a875da…,
+  79,139 bytes, sha 0db0238a…* (`density-nested-package-check.log`).
+- `fits --build 0a875da`: **`0a875da  made for`** (`density-nested-fits.log`).
+  `fits --build 0b14f8a`: **red, naming the same 7 removed density-function
+  symbols** (`density-nested-fits-other.log`: `Registrar::register_density_function_type`,
+  `DensityFunction::{range,sample,varies_with_y}`, `DensityFunctionType::decode`
+  and both traits). That build genuinely does **not** fit — it removed the
+  density-function API this package is built around; this is recorded as a red,
+  never claimed as a green `fits`. Both runs used the locally cached release
+  files via `HORIZON_SDK_BASE=var/sdk-mirror` (the mirror carries `0a875da`
+  and `0b14f8a`).
+- `verify-sdk-package.py tectonic` → **1/1** (`package matches the tree` green);
+  `check-e2e-logs.py tectonic-e2e --strict` → `logs=6 ok=6 missing-exit=0
+  bad-exit=0`; `check-skills.py --notes ports/tectonic --strict` → PASS.
 
 ### In-game `ctl` transcript (The End, seed 20261105, offscreen, creative)
 
@@ -199,7 +345,25 @@ ctl command "execute if block 50 80 50 #tectonic:terralith_surface"
    -> {"chat":["Test passed"],"ok":true}       # carried block tag
 ctl command "execute if block 50 80 50 #tectonic:no_such_tag"
    -> "Unknown block tag 'tectonic:no_such_tag'"   # registry differential
-PASS: carried feature placed minecraft:ice and the carried tag matched blackstone
+ctl chat "/tectonic density continents 0 64 0"   # `word` alias, not `id`/`text`
+    -> "density tectonic:__constants/noise/continents [0,64,0] seed 20261105 = -0.096022"
+ctl chat "/tectonic density deep_ocean_depth 0 64 0"
+    -> "density tectonic:__constants/deep_ocean_depth [0,64,0] seed 20261105 = -0.450000"
+ctl chat "/tectonic density erosion 0 64 0"
+    -> "density tectonic:__constants/noise/erosion [0,64,0] seed 20261105 = -0.009169"
+ctl chat "/tectonic density ridge 0 64 0"
+    -> "density tectonic:__constants/noise/ridge [0,64,0] seed 20261105 = 0.325439"
+ctl chat "/tectonic density island_a 0 64 0"
+    -> "density tectonic:__constants/noise/island_a [0,64,0] seed 20261105 = 0.033333"
+ctl chat "/tectonic density island_b 0 64 0"
+    -> "density tectonic:__constants/noise/island_b [0,64,0] seed 20261105 = 0.023568"
+ctl chat "/tectonic density temperature 0 64 0"
+    -> "density tectonic:__constants/noise/temperature [0,64,0] seed 20261105 = -0.067224"
+ctl chat "/tectonic density vegetation 0 64 0"
+    -> "density tectonic:__constants/noise/vegetation [0,64,0] seed 20261105 = 0.051758"
+ctl chat "/tectonic density no_such_node 0 64 0"
+    -> "density no_such_node: unknown carried density node: no_such_node"
+PASS: carried feature, carried tag and the registered config_noise readout all asserted
 EXIT:0
 ```
 
@@ -208,13 +372,29 @@ Fail-capable legs: the same leg on the **unmodded control game** ends
 'minecraft:worldgen/feature'` + `EXIT:1`;
 `SELFTEST=1` (invert the ice assertion) ends `FAIL: SELFTEST: the ice is
 present` + `EXIT:1`; `TAG_SELFTEST=1` ends `FAIL: TAG_SELFTEST: the tag matched`
-+ `EXIT:1`. Logs: `ports/_shared/evidence/tectonic-e2e/e2e{,-control,-selftest,-tag-selftest}.log`.
++ `EXIT:1`; **`SELFTEST=density`** (require the noise value to equal the
+constant control) ends `FAIL: SELFTEST=density: noise -0.096022 != constant
+-0.450000` + `EXIT:1`. Slice 3 adds **`SELFTEST=density-nested`**: it inverts the
+temperature assertion to require equality with the constant control and ends
+`FAIL: SELFTEST=density-nested: temperature -0.067224 != constant -0.450000`
++ `EXIT:1`. Logs:
+`ports/_shared/evidence/tectonic-e2e/e2e{,-control,-selftest,-tag-selftest,-density-selftest,-density-nested-selftest}.log`.
 
-Note on `BUILD_LOCAL=1`: it was set **only** for the launcher game build and
-the e2e legs, because `tools/e2e.sh` names the local absolute campaign root and
-the launcher + managed Nightly install exist only on this machine. Every
-compile/test/check/build step ran without it and forwarded to the repaired
-remote automatically.
+The readout takes a `word` alias (`continents`) because this pin's dispatcher
+refuses an `id`/`text` usage in a mod command — with `<id:id>` the whole
+`/tectonic` tree vanished (`Unknown or incomplete command`, verbatim in
+`density-diag.log`); `runtime::resolve_id` maps the alias to the exact carried
+node and the reply names that full id. `ZZZ` is refused as an unknown node,
+proving the value is not hardcoded (diagnostics `density-diag{,2,3,4,5,6,7}.log`).
+
+Build routing: **no `BUILD_LOCAL=1` was set in slice 3.** Every Rust step
+(`test`, `lint`, `fmt`, `check`, `build`) forwarded to `AdLf-PC` automatically;
+the launcher native-build ran under a non-compile slot step (`launcher`, which
+the runner does not forward — the launcher and its managed Nightly live only on
+this machine), and `build-slot.sh` kept each e2e leg local on its own, naming
+the local absolute campaign root and the `--offscreen` renderer. The remote
+runner's `Compiling tectonic (1 of 1)` line and the exported `native-mods.json`
+version are kept in `density-game-build.log`.
 
 ### Coverage of the in-game assertion
 
@@ -224,34 +404,26 @@ remote automatically.
 | carried block tag | `execute if block 50 80 50 #tectonic:terralith_surface` → `Test passed` | tested |
 | registry differential | unknown tag id → `Unknown block tag` | tested |
 | density data + `config_constant` type | data-contract test, unit test, `check`, `fits` | tested (no terrain claim) |
+| `tectonic:config_noise` readout | `/tectonic density <alias> 0 64 0` → all seven exact nodes sampled finite and distinct from `0.000000` and `-0.450000`; nested `temperature` = `-0.067224`, `vegetation` = `0.051758` | tested (`SELFTEST=density` and `SELFTEST=density-nested` `EXIT:1`) |
 | terrain replacement | `blocked(level_reset:R11)` | not packed, two measurements above |
 
 ## Next slice
 
-**Family:** wire `tectonic:config_noise` into a registered density function by
-extending the SDK-shaped decoder with a child-node decode helper, then prove
-one carried noise-dependent density function samples a different value from a
-constant control.
+**Family:** the vanilla-override delivery channel — the only thing blocking terrain replacement once
+R11 is closed. Not a port slice: a pin-side capability.
 
-**Gap line:** from this document, *"`tectonic:config_noise`, `invert`,
-`config_clamp` — `blocked(no-nested-density-decode)`: the SDK's custom-type
-`decode` receives raw JSON but offers no way to decode a child node or sample a
-named noise"* (7 `config_noise` nodes are in the base pack, plus 1 `invert` and
-1 `config_clamp` in the blocked vanilla-override set).
+**Gap line:** the slice-4 section above, *"the override set cannot ship … the wall is the package
+namespace fence"*. This is a pin gap, not a port bug: the port already carries the 22 upgraded files
+(`carry-work/minecraft-overrides-26.3/`) and a tested `reset_vanilla` layer
+(`carry-work/level-reset-hook/`).
 
-**Tier fit:** `data` worldgen — the family is already in the artefact; only the
-registrar glue is missing. No new hook, renderer or dimension is needed; the
-work is to add a pure JSON child-decoder in `runtime.rs` (with red-first tests)
-and a noise sampler that stays deterministic on worldgen worker threads. If the
-SDK still has no noise handle at the next pin, the slice stays
-`blocked(no-nested-density-decode)` and re-records that measurement instead of
-inventing a sampler.
+**Tier fit:** `deep` (worldgen). No further `data`/`logic` slice exists at `11cd443`; every remaining
+jar family is a measured pin gap or a pin-walled channel.
 
-**Concrete `ctl` assertion:** with a `/tectonic density <id> <x> <y> <z>`
-diagnostic command registered on the port's own `register_commands` hook (a
-faithful analogue of upstream's `TectonicCommand`), read
-`tectonic:__constants/noise/continents` at `[0, 64, 0]` with seed 20261105 and
-assert the parsed value is **not** the `config_constant` fall-through `0.0`
-(the vanilla control: the same command id is unknown on `CONTROL_GAME`;
-`SELFTEST=1` flips the assertion to expect `0.0` and must exit 1). This proves a
-named-noise density function is decoded and sampled, not merely carried.
+**Concrete `ctl` assertion (once a channel exists):** after `reset_vanilla`, in the Overworld at a
+fixed seed, a column the Tectonic `material_rule`/`final_density` produces must differ from vanilla's at
+the same seed, asserted as a surface block at fixed coordinates; the control (no package) must show the
+vanilla block. A `SELFTEST=1` leg inverting the assertion ends `EXIT:1`. Until a channel ships, re-check
+only when a new pin bundles a world datapack a mod may contribute.
+
+**Do not** re-test R11 at the next pin: it is closed (`r11-recheck.log`).

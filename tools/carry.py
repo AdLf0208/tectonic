@@ -18,6 +18,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import shutil
+import subprocess
+import tempfile
 import zipfile
 from pathlib import Path
 
@@ -25,6 +29,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CAMPAIGN = ROOT.parent.parent
 JAR = CAMPAIGN / "ports/_shared/licence-cache/tectonic.jar"
 PACK = "resourcepacks/tectonic/"
+PORT_PACK = CAMPAIGN / "ports/_shared/pins/horizon-11cd443/target/fast/horizon-port-pack"
 
 # The custom density-function types named by the carried data, and the one this
 # slice actually registers. Keep in sync with src/runtime.rs::custom_types().
@@ -52,6 +57,16 @@ EXPECTED = {
     "worldgen/feature": 2,
     "worldgen/placed_feature": 3,
     "tags": 2,
+}
+
+# The 26.3-shaped vanilla-override set: the jar's `data/minecraft/worldgen/**`
+# after `horizon-port-pack upgrade-datapack` rewrote it for 26.3. Counts are the
+# upgrade's own report (17 density + 2 shared, 2 noise, 1 noise_settings,
+# 1 material_rule).
+OVERRIDE_EXPECTED = {
+    "worldgen/density_function": 19,  # 15 router + 2 top-level + upgraded/vein_toggle + noise_router/... counted by file
+    "worldgen/noise": 2,
+    "worldgen/noise_settings": 1,
 }
 
 # The config_constant keys named by the carried density functions. The runtime
@@ -147,6 +162,45 @@ def carried_paths(names):
     return out
 
 
+def write_minecraft_overrides():
+    """Carry the jar's `data/minecraft/worldgen/**` through the pin's own
+    `upgrade-datapack` (26.2 -> 26.3), then copy the upgraded tree into the
+    port. The upgrade is the only faithful converter (docs/datapack-upgrade.md):
+    it rewrites `firstOctave`/`amplitudes` noise, `surface_rule` ->
+    `material_rule`, the 17-name router to 26.3's 8 names and `aquifers`, and
+    adds the shared density functions the 26.3 files name."""
+    if not PORT_PACK.exists():
+        raise SystemExit(
+            f"missing {PORT_PACK}; build it with: "
+            "cargo build -p horizon-port-pack-cli --profile fast "
+            "(in ports/_shared/pins/horizon-11cd443)")
+    work = Path(tempfile.mkdtemp(prefix="tectonic-upgrade-"))
+    src = work / "in"
+    with zipfile.ZipFile(JAR) as zf:
+        for name in zf.namelist():
+            if not name.startswith(PACK) or not name.endswith(".json"):
+                continue
+            rel = name[len(PACK):]
+            if not rel.startswith("data/minecraft/"):
+                continue
+            target = src / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(zf.read(name))
+        mcmeta = PACK + "pack.mcmeta"
+        if mcmeta in zf.namelist():
+            (src / "pack.mcmeta").write_bytes(zf.read(mcmeta))
+    out = work / "out"
+    subprocess.run([str(PORT_PACK), "upgrade-datapack", str(src), str(out)],
+                   check=True, stdout=subprocess.PIPE)
+    dest = ROOT / "carry-work" / "minecraft-overrides-26.3"
+    if dest.exists():
+        shutil.rmtree(dest)
+    shutil.copytree(out / "data" / "minecraft", dest)
+    shutil.rmtree(work, ignore_errors=True)
+    count = len(list(dest.rglob("*.json")))
+    print(f"upgraded {count} vanilla-override files into carry-work (unshippable: .hmod fence)")
+
+
 def write_tree():
     with zipfile.ZipFile(JAR) as zf:
         paths = carried_paths(zf.namelist())
@@ -171,6 +225,7 @@ def write_tree():
         target.write_text(text)
         changed += 1
     print(f"carried {changed} files into {ROOT}")
+    write_minecraft_overrides()
 
 
 def check_tree():
@@ -222,11 +277,31 @@ def check_tree():
     if (ROOT / "data/tectonic/worldgen/configured_feature").exists():
         problems.append("worldgen/configured_feature: 26.3 reads worldgen/feature")
 
-    # The blocked families must NOT be packed: applying them without a level
-    # reset would rewrite a saved world's terrain.
-    for banned in ("data/minecraft", "data/tectonic/lithostitched"):
-        if (ROOT / banned).exists():
-            problems.append(f"{banned}: packed but this pin cannot apply it (blocked)")
+    # The vanilla override set is upgraded for 26.3 but CANNOT be packed: the
+    # `.hmod` package format refuses any `data/minecraft/<folder>` but tags and
+    # atlases (`crates/horizon-mod-package/src/content.rs::check_namespace`), so
+    # it is kept in `carry-work/minecraft-overrides-26.3/` as the evidence of
+    # what the level reset would regenerate. If it reappears under `data/`, the
+    # package build fails, which is the fence working.
+    if (ROOT / "data/minecraft").exists():
+        problems.append("data/minecraft is packed but the .hmod namespace fence refuses it")
+    carried = ROOT / "carry-work/minecraft-overrides-26.3/worldgen"
+    if not carried.is_dir():
+        problems.append("carry-work/minecraft-overrides-26.3 is missing (run --write)")
+    else:
+        settings = carried / "noise_settings/overworld.json"
+        doc = json.loads(settings.read_text())
+        if "surface_rule" in doc or "aquifers_enabled" in doc:
+            problems.append("upgraded noise_settings is still 1.21.1-shaped")
+        if set(doc.get("noise_router", {})) != {
+            "chunk_surface_level", "continents", "depth", "erosion",
+            "final_density", "ridges", "temperature", "vegetation",
+        }:
+            problems.append("upgraded router is not the 8 26.3 names")
+        if "material_rule" not in doc:
+            problems.append("upgraded noise_settings has no material_rule")
+    if (ROOT / "data/tectonic/lithostitched").exists():
+        problems.append("data/tectonic/lithostitched: packed but this pin cannot apply it (blocked)")
 
     if problems:
         for p in problems:
@@ -236,7 +311,7 @@ def check_tree():
     total = sum(len(list((ROOT / "data/tectonic" / f).rglob("*.json")))
                 for f in EXPECTED)
     print(f"OK    {total} carried worldgen/tag files + 1 lang file; "
-          f"types={sorted(named)}; keys={len(keys)}; 26.3 shapes; blocked families absent")
+          f"types={sorted(named)}; keys={len(keys)}; 26.3 shapes; data/minecraft upgraded; lithostitched absent")
     return 0
 
 

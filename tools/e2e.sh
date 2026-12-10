@@ -14,12 +14,23 @@
 #   - `#tectonic:terralith_surface` matches blackstone at a coordinate, proving
 #     the carried block tag (with the upstream `_values` defect corrected); an
 #     unknown tag id is the differential;
+#   - `/tectonic density continents 0 64 0` (the `word` alias resolves to the
+#     carried tectonic:__constants/noise/continents node) samples -0.096022 at
+#     seed 20261105, while the carried config_constant control deep_ocean_depth
+#     reads -0.450000 at the same point; the exact values make it fail-capable;
+#   - the other six carried config_noise nodes (erosion, ridge, island_a,
+#     island_b, temperature, vegetation) resolve their word alias and sample a
+#     finite value that is neither the 0.0 config fall-through nor the carried
+#     constant control — this proves the nested flat_cache -> argument nodes
+#     decode their key/noise at game time, not just in a unit test;
 #   - `PASS` + EXIT:0.
 #
 # Fail-capable legs:
 #   GAME=$CONTROL_GAME tools/e2e.sh   # unmodded game: the carried feature id is unknown -> FAIL EXIT:1
 #   SELFTEST=1 tools/e2e.sh           # inverted feature assertion (expect no ice) -> FAIL EXIT:1
 #   TAG_SELFTEST=1 tools/e2e.sh       # inverted tag assertion -> FAIL EXIT:1
+#   SELFTEST=density tools/e2e.sh     # inverted density assertion (expect equal) -> FAIL EXIT:1
+#   SELFTEST=density-nested tools/e2e.sh # inverted nested assertion (temperature must equal the constant) -> FAIL EXIT:1
 set -euo pipefail
 export LC_ALL=C
 
@@ -53,6 +64,21 @@ cd "$SCRATCH"
 
 ctl() { "$CTL" --socket "$SOCK" "$@"; }
 end() { ctl command "execute in minecraft:the_end run $1"; }
+
+# Read one carried node's readout. Every config_noise alias lives under
+# tectonic:__constants/noise/, so the parsed reply names the exact node the
+# `word` alias resolved to. Prints the six-decimal value on stdout.
+read_density() {
+    local alias=$1 line
+    ctl chat "/tectonic density $alias 0 64 0" >/dev/null
+    ctl wait 3 >/dev/null
+    line=$(ctl messages 60 | jq -r '.chat[]' \
+        | grep "density tectonic:__constants/noise/$alias \[0,64,0\] seed 20261105 = " \
+        | tail -1 || true)
+    echo "nested readout ($alias): $line" >&2
+    [ -n "$line" ] || { echo "no readout for $alias" >&2; return 1; }
+    printf '%s' "${line##* = }"
+}
 
 cleanup() {
     rc=$?
@@ -144,6 +170,83 @@ echo "unknown tag differential: $unknown_chat"
 grep -q 'Unknown block tag' <<<"$unknown_chat" \
     || fail "an unknown tag id was not refused by the registry: $unknown"
 
+say "registered config_noise samples differently from a constant control"
+# The readout is the port's own /tectonic density command. It uses the world's
+# e2e seed (20261105) explicitly: the pin exposes no seed reader to a command.
+ctl chat "/tectonic density continents 0 64 0" >/dev/null
+ctl wait 3
+echo "density chat tail: $(ctl messages 40 | jq -r '.chat[]' | tail -6 | tr '\n' '|')"
+noise_line=$(ctl messages 40 | jq -r '.chat[]' \
+    | grep 'density tectonic:__constants/noise/continents \[0,64,0\] seed 20261105 = ' \
+    | tail -1 || true)
+echo "noise readout: $noise_line"
+grep -q 'seed 20261105 = ' <<<"$noise_line" \
+    || fail "the registered config_noise readout did not answer: $noise_line"
+noise_value=${noise_line##* = }
+
+ctl chat "/tectonic density deep_ocean_depth 0 64 0" >/dev/null
+ctl wait 3
+const_line=$(ctl messages 40 | jq -r '.chat[]' \
+    | grep 'density tectonic:__constants/deep_ocean_depth \[0,64,0\] seed 20261105 = ' \
+    | tail -1 || true)
+echo "constant readout: $const_line"
+grep -q 'seed 20261105 = ' <<<"$const_line" \
+    || fail "the config_constant control did not answer: $const_line"
+const_value=${const_line##* = }
+
+if [ "$SELFTEST" = density ]; then
+    # Inverted assertion: require the noise node to equal the constant
+    # control. It does not, so this leg is fail-capable and ends EXIT:1.
+    [ "$noise_value" = "$const_value" ] \
+        || fail "SELFTEST=density: noise $noise_value != constant $const_value"
+else
+    # The exact value is pinned by the unit test; the constant is upstream's
+    # deep_ocean_depth default. A sampler that fell through to 0.0 or to the
+    # constant would fail both assertions.
+    [ "$noise_value" != "0.000000" ] \
+        || fail "the config_noise node fell through to the constant 0.0"
+    [ "$noise_value" != "$const_value" ] \
+        || fail "the config_noise node sampled the constant control ($const_value)"
+    [ "$noise_value" = "-0.096022" ] \
+        || fail "the carried sampler changed: got $noise_value"
+    [ "$const_value" = "-0.450000" ] \
+        || fail "the constant control changed: got $const_value"
+fi
+
+say "nested config_noise nodes resolve their key/noise at game time"
+# The flat_cache -> argument shape is decoded by the same registrar. A value
+# that stayed 0.000000 is the config_constant fall-through: the nested node's
+# key/noise never resolved. A value equal to the constant control means the
+# word alias resolved to the wrong node. Both are fail-capable assertions.
+temperature_value=""
+for alias in erosion ridge island_a island_b temperature vegetation; do
+    value=$(read_density "$alias") || fail "the $alias alias did not resolve to a carried node"
+    [[ "$value" =~ ^-?[0-9]+\.[0-9]{6}$ ]] \
+        || fail "$alias did not answer a finite value: $value"
+    [ "$value" != "0.000000" ] \
+        || fail "$alias fell through to the config_constant 0.0"
+    [ "$value" != "$const_value" ] \
+        || fail "$alias sampled the carried constant control ($const_value)"
+    echo "carried config_noise: $alias -> $value"
+    if [ "$alias" = temperature ]; then temperature_value=$value; fi
+done
+
+if [ "$SELFTEST" = density-nested ]; then
+    # Inverted assertion: require the nested temperature node to sample the
+    # carried constant control. It does not, so this leg ends EXIT:1 and proves
+    # the loop above can fail.
+    [ "$temperature_value" = "$const_value" ] \
+        || fail "SELFTEST=density-nested: temperature $temperature_value != constant $const_value"
+fi
+
+ctl chat "/tectonic density no_such_node 0 64 0" >/dev/null
+ctl wait 3
+unknown_node=$(ctl messages 40 | jq -r '.chat[]' \
+    | grep 'density no_such_node: unknown carried density node' | tail -1 || true)
+echo "unknown-node differential: $unknown_node"
+grep -q 'unknown carried density node' <<<"$unknown_node" \
+    || fail "an unknown density node id was not refused: $unknown_node"
+
 say "carried data summary"
 echo "density_function=$(find "$PORT/data/tectonic/worldgen/density_function" -name '*.json' | wc -l) " \
      "noise=$(find "$PORT/data/tectonic/worldgen/noise" -name '*.json' | wc -l) " \
@@ -151,4 +254,4 @@ echo "density_function=$(find "$PORT/data/tectonic/worldgen/density_function" -n
      "placed_feature=$(find "$PORT/data/tectonic/worldgen/placed_feature" -name '*.json' | wc -l) " \
      "tags=$(find "$PORT/data/tectonic/tags" -name '*.json' | wc -l)"
 
-echo "PASS: carried feature placed minecraft:ice and the carried tag matched blackstone"
+echo "PASS: carried feature, carried tag and the registered config_noise readout all asserted"

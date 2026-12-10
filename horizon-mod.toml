@@ -1,17 +1,34 @@
 id = "tectonic"
 name = "Tectonic"
-version = "0.1.0"
+version = "0.1.3"
 description = """Terrain shaping brought to new heights, grander and more varied than ever before.
-This first slice carries Tectonic's density-function and noise data, its configured and
-placed features, tags and language file, and registers the config_constant density
-function type at the pinned SDK. Terrain replacement itself is blocked: the pin has
-no level_reset surface and R11 refuses the manifest key."""
+This version carries Tectonic's density-function and noise data, its configured and
+placed features, tags and language file, and registers both config_constant and
+config_noise density function types with a child-node decoder and a deterministic
+sampler. The /tectonic density readout resolves all seven carried config_noise
+nodes, including the flat_cache -> argument temperature/vegetation pair, and proves
+in game that each key/noise samples a value distinct from a constant control.
+Re-cut at Horizon 11cd443. Terrain replacement stays blocked: the level_reset hook exists, but the .hmod package fence refuses data/minecraft/worldgen, so the vanilla-override set cannot ship."""
 authors = ["Apollo (upstream, MIT)", "AdLf0208 (port)"]
+license = "MIT"
+license_url = "https://github.com/Apollounknowndev/tectonic"
+homepage = "https://github.com/Apollounknowndev/tectonic"
+credits = "Ported from Tectonic 3.0.32 (Apollounknowndev/tectonic), MIT; see [properties] ported_from_*"
 api = "0.2"
 side = "both"
 capabilities = ["registries"]
 
+# Reviewer #1840: the retired format carried a `ported_from` record in
+# compatibility.json. The pinned cargo-horizon-mod refuses a literal `[ported_from]`
+# table ("unknown field"), so the same id/version/licence/url record is carried
+# in the manifest's supported generic [properties] table (verbatim error in notes.md).
+[properties]
+ported_from_id = "tectonic"
+ported_from_version = "3.0.32"
+ported_from_licence = "MIT"
+ported_from_url = "https://github.com/Apollounknowndev/tectonic"
+
 [native]
 game = "26.3"
-horizon = "0a875da91dbb0fdcb7ba8c42c11341aa229af51a"
+horizon = "11cd4438f756aa5ed1fb90802dfde0cf7a9e38be"
 mixins = "e59da9094f0c2fdda6c627fe9eff22dec6a906f0"

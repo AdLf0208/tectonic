@@ -15,22 +15,37 @@ This is a **clean-room Rust rewrite** of Tectonic for Horizon (Minecraft Java
   to 26.3's `worldgen/feature/` and re-shapes their block states. The carried
   `tectonic:terralith_surface` tag's non-standard `_values` are promoted into
   `values` (recorded as an upstream defect fix).
-- Registers the `tectonic:config_constant` density-function type from Rust,
-  with upstream's default config values in a pure, unit-tested table.
+- Registers the `tectonic:config_constant` **and `tectonic:config_noise`**
+  density-function types. The latter uses a pure child-node decoder (including
+  the `flat_cache` → `argument` shape) and a stateless seeded sampler built from
+  the artefact's octave/amplitude values, with upstream's default config table.
+- A `/tectonic density <id> <x> <y> <z>` readout samples every one of the seven
+  carried `config_noise` nodes at seed 20261105 — `continents`, `erosion`,
+  `ridge`, `island_a`, `island_b`, `temperature` and `vegetation`, the last two
+  through the nested `flat_cache` wrapper — so each node's key/noise can be
+  proved in game to resolve to a finite value distinct from both the `0.0`
+  config fall-through and a carried constant control at the same point.
+- The manifest records the upstream id/version/licence/url in `[properties]`
+  `ported_from_*` (reviewer #1840: a literal `[ported_from]` table is refused by
+  the pinned `cargo-horizon-mod`, verbatim error in `notes.md`).
 
 ## What it does **not** implement
 
-- **Terrain replacement** — `blocked(level_reset:R11)`: the pin has no
-  `levels_reset`/`RuntimeLevels::reset_vanilla` surface and R11 refuses the
-  manifest key. The vanilla `data/minecraft/worldgen/**` overrides and the
-  Java mixins are deliberately not packed. This is not a biome hack.
-- `tectonic:config_noise`, `tectonic:invert` and `tectonic:config_clamp` —
-  `blocked(no-nested-density-decode)`: the SDK's custom-type `decode` receives
-  raw JSON but offers no way to decode a child node or sample a named noise.
+- **Terrain replacement** — `blocked(level_reset:no-shippable-override-channel)`.
+  Since pin `11cd443` the `levels_reset` hook exists and `[native] level_reset` is
+  accepted (R11 is closed), but the `.hmod` package fence refuses
+  `data/minecraft/worldgen/**` (only vanilla tags and atlases may use the
+  `minecraft` namespace), so the 22 upgraded vanilla-override files cannot ship.
+  They are kept in `carry-work/minecraft-overrides-26.3/` as evidence; this is
+  not a biome hack.
+- `tectonic:invert` and `tectonic:config_clamp` — still
+  `blocked(no-nested-density-decode)`; the child-node helper now exists, but
+  their reciprocal/clamp semantics are not carried by the artefact's active
+  base-pack nodes.
 - The `height_stabilized_count` placement modifier and Lithostitched worldgen
   modifiers — `blocked(no-placement-modifier-registrar)` /
   `blocked(no-lithostitched-registrar)`.
-- The config screen, presets, command and the eight optional overlay packs.
+- The config screen, presets and the eight optional overlay packs.
 
 ## Install
 
@@ -43,10 +58,10 @@ inventory, the coverage table and the verification evidence.
 ## Layout
 
 ```
-horizon-mod.toml       the flat SDK manifest (api = "0.2", [native] pins)
+horizon-mod.toml       the flat SDK manifest (api = "0.2", [native] pins, ported_from_*)
 Cargo.toml             SDK-only dependency (registry rule R9)
-src/lib.rs             the one impl Hooks: register() for the density type
-src/runtime.rs         pure config defaults + JSON key reader (unit tested)
+src/lib.rs             the one impl Hooks: two density types + the density readout
+src/runtime.rs         pure config defaults, child decoder, noise sampler (unit tested)
 data/tectonic/         the carried, upgraded data pack
 assets/tectonic/lang/  the carried language file
 tools/carry.py         jar -> 26.3 carry and its --check data contract
