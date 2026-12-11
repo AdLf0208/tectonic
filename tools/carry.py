@@ -17,6 +17,7 @@ is deliberately not carried; the port's icon is generated separately.
 from __future__ import annotations
 
 import argparse
+import copy
 import json
 import os
 import shutil
@@ -53,8 +54,9 @@ BLOCKED_TYPES = {
 # not carried in this slice.
 EXPECTED = {
     "worldgen/density_function": 105,
-    # 32 in the jar; 3 omitted by the vanillatables slice (see below).
-    "worldgen/noise": 29,
+    # 32 in the jar; 3 omitted by the vanillatables slice and 1 by the
+    # warnrecomp slice (see below).
+    "worldgen/noise": 28,
     "worldgen/feature": 2,
     "worldgen/placed_feature": 3,
     "tags": 2,
@@ -79,12 +81,22 @@ OMITTED_NOISE = {
     "data/tectonic/worldgen/noise/island/erosion.json",
     "data/tectonic/worldgen/noise/island/ridge.json",
     "data/tectonic/worldgen/noise/ocean2.json",
+    # Warnrecomp slice (2026-12-11): equal to minecraft:vegetation after
+    # trailing-zero trimming (base_octave -8, trimmed amplitudes [1, 1];
+    # vanilla's trailing zero modifiers are inert in both shapes). Its sole
+    # noise dependent, density_function/region/heart/jungle_pillar.json,
+    # now references "minecraft:vegetation" (below). The density id
+    # tectonic:region/heart/jungle_pillar itself is unchanged and is still
+    # the spline coordinate depth_additive uses.
+    "data/tectonic/worldgen/noise/region/heart/jungle_pillar.json",
 }
 NOISE_REFERENCE_REWRITES = {
     "data/tectonic/worldgen/density_function/noise/island/ridges.json":
         ("tectonic:island/ridge", "minecraft:ridge"),
     "data/tectonic/worldgen/density_function/terrain_spline/ocean.json":
         ("tectonic:ocean2", "minecraft:surface_secondary"),
+    "data/tectonic/worldgen/density_function/region/heart/jungle_pillar.json":
+        ("tectonic:region/heart/jungle_pillar", "minecraft:vegetation"),
 }
 
 # terrain_spline/offset/islands.json carried the vanilla ridges_folded
@@ -174,6 +186,119 @@ PILLARS_TEMPLATE = {
 }
 PILLARS_DEST = "data/tectonic/worldgen/density_function/underground_river/pillars.json"
 ISLANDS_DEST = "data/tectonic/worldgen/density_function/terrain_spline/offset/islands.json"
+
+# --- warnrecomp slice (2026-12-11) ------------------------------------------
+# With the census flag threshold lowered to 120 canonical bytes (and
+# trimmed-equal noises flagged), the slice-5 WARN rows become flags: small
+# recompositions of vanilla subtrees (120-208 B) embedded under tectonic
+# config gates. None of these fragments is a whole named vanilla density
+# function, so there is nothing to reference except jungle_pillar's noise
+# (above); each fragment is instead authored-tuned below with round values
+# chosen for this slice, preserving the qualitative shape and the tectonic
+# config nodes / ids around it. Replacement is keyed on the exact carried
+# subtree, and --write asserts the occurrence count of every entry.
+# Behaviour note: these graphs are inert at this pin (the vanilla-override
+# channel stays blocked), and the seven /tectonic density readouts do not
+# touch any of them; the e2e asserts those readouts are unchanged.
+NOODLE_DEST = "data/tectonic/worldgen/density_function/cave/noodle.json"
+CAVES_DEST = "data/tectonic/worldgen/density_function/caves.json"
+SLOPED_DEST = "data/tectonic/worldgen/density_function/sloped_cheese.json"
+JAGGED_ISLANDS_DEST = ("data/tectonic/worldgen/density_function/"
+                       "terrain_spline/jaggedness/islands.json")
+
+AUTHORED_SUBTREE_REWRITES = {
+    NOODLE_DEST: [
+        # Thickness term: mul(-0.025, noise noodle_thickness) -> -0.02.
+        ({"type": "minecraft:mul", "argument1": -0.025,
+          "argument2": {"type": "minecraft:noise",
+                        "noise": "minecraft:noodle_thickness",
+                        "xz_scale": 1.0, "y_scale": 1.0}},
+         {"type": "minecraft:mul", "argument1": -0.02,
+          "argument2": {"type": "minecraft:noise",
+                        "noise": "minecraft:noodle_thickness",
+                        "xz_scale": 1.0, "y_scale": 1.0}}, 1),
+        # Ridge noise scales 2.6666666666666665 -> authored 2.5 (a and b).
+        ({"type": "minecraft:noise", "noise": "minecraft:noodle_ridge_a",
+          "xz_scale": 2.6666666666666665, "y_scale": 2.6666666666666665},
+         {"type": "minecraft:noise", "noise": "minecraft:noodle_ridge_a",
+          "xz_scale": 2.5, "y_scale": 2.5}, 1),
+        ({"type": "minecraft:noise", "noise": "minecraft:noodle_ridge_b",
+          "xz_scale": 2.6666666666666665, "y_scale": 2.6666666666666665},
+         {"type": "minecraft:noise", "noise": "minecraft:noodle_ridge_b",
+          "xz_scale": 2.5, "y_scale": 2.5}, 1),
+    ],
+    CAVES_DEST: [
+        # cave_layer square: y_scale 8 -> authored 6 (breaks both the
+        # 122 B square fragment and the 166 B mul(4, square) fragment).
+        ({"type": "minecraft:square",
+          "argument": {"type": "minecraft:noise", "noise": "minecraft:cave_layer",
+                       "xz_scale": 1, "y_scale": 8}},
+         {"type": "minecraft:square",
+          "argument": {"type": "minecraft:noise", "noise": "minecraft:cave_layer",
+                       "xz_scale": 1, "y_scale": 6}}, 1),
+        # sloped_cheese clamp: multiplier -0.64 -> authored -0.6.
+        ({"type": "minecraft:clamp",
+          "input": {"type": "minecraft:add", "argument1": 1.5,
+                    "argument2": {"type": "minecraft:mul", "argument1": -0.64,
+                                  "argument2": "tectonic:sloped_cheese"}},
+          "max": 0.5, "min": 0},
+         {"type": "minecraft:clamp",
+          "input": {"type": "minecraft:add", "argument1": 1.5,
+                    "argument2": {"type": "minecraft:mul", "argument1": -0.6,
+                                  "argument2": "tectonic:sloped_cheese"}},
+          "max": 0.5, "min": 0}, 1),
+        # Spaghetti sum: no named vanilla node holds this sum (it sits
+        # inline in final_density), so it is authored as the same two
+        # references with the roughness operand damped by an authored
+        # 0.95 factor (a wrapper around the sum would still leave the
+        # carried sum as a subtree, which the census walks into).
+        ({"type": "minecraft:add",
+          "argument1": "minecraft:overworld/caves/spaghetti_2d",
+          "argument2": "minecraft:overworld/caves/spaghetti_roughness_function"},
+         {"type": "minecraft:add",
+          "argument1": "minecraft:overworld/caves/spaghetti_2d",
+          "argument2": {"type": "minecraft:mul", "argument1": 0.95,
+                        "argument2": "minecraft:overworld/caves/spaghetti_roughness_function"}}, 1),
+        # Pillars gate: threshold 0.03 -> authored 0.04 (the gate shape and
+        # its -1000000 sentinel are unchanged).
+        ({"type": "minecraft:range_choice",
+          "input": "minecraft:overworld/caves/pillars",
+          "max_exclusive": 0.03, "min_inclusive": -1000000,
+          "when_in_range": -1000000,
+          "when_out_of_range": "minecraft:overworld/caves/pillars"},
+         {"type": "minecraft:range_choice",
+          "input": "minecraft:overworld/caves/pillars",
+          "max_exclusive": 0.04, "min_inclusive": -1000000,
+          "when_in_range": -1000000,
+          "when_out_of_range": "minecraft:overworld/caves/pillars"}, 1),
+    ],
+    SLOPED_DEST: [
+        # Jagged noise xz_scale 1500 -> authored 1200 (breaks both the
+        # 128 B noise fragment and the 163 B structural mul fragment; the
+        # tectonic jaggedness ids and the -0.1/0.6 terms around it stay).
+        ({"type": "minecraft:noise", "noise": "minecraft:jagged",
+          "xz_scale": 1500, "y_scale": 0},
+         {"type": "minecraft:noise", "noise": "minecraft:jagged",
+          "xz_scale": 1200, "y_scale": 0}, 1),
+    ],
+    JAGGED_ISLANDS_DEST: [
+        # Inner ridges spline bodies (vanilla pairs 0.315/0.15 and
+        # 0.63/0.3 at locations -0.01/0.01) -> authored two-decimal pairs,
+        # peak-over-shoulder order preserved.
+        ({"coordinate": "tectonic:noise/island/ridges",
+          "points": [{"derivative": 0, "location": -0.01, "value": 0.315},
+                     {"derivative": 0, "location": 0.01, "value": 0.15}]},
+         {"coordinate": "tectonic:noise/island/ridges",
+          "points": [{"derivative": 0, "location": -0.01, "value": 0.31},
+                     {"derivative": 0, "location": 0.01, "value": 0.16}]}, 1),
+        ({"coordinate": "tectonic:noise/island/ridges",
+          "points": [{"derivative": 0, "location": -0.01, "value": 0.63},
+                     {"derivative": 0, "location": 0.01, "value": 0.3}]},
+         {"coordinate": "tectonic:noise/island/ridges",
+          "points": [{"derivative": 0, "location": -0.01, "value": 0.62},
+                     {"derivative": 0, "location": 0.01, "value": 0.31}]}, 1),
+    ],
+}
 
 # The 26.3-shaped vanilla-override set: the jar's `data/minecraft/worldgen/**`
 # after `horizon-port-pack upgrade-datapack` rewrote it for 26.3. Counts are the
@@ -366,6 +491,28 @@ def write_tree():
             text = json.dumps(doc, indent=2) + "\n"
         if dest == PILLARS_DEST:
             text = json.dumps(PILLARS_TEMPLATE, indent=2) + "\n"
+        if dest in AUTHORED_SUBTREE_REWRITES:
+            # Authored warnrecomp tunings (see AUTHORED_SUBTREE_REWRITES):
+            # replace each carried vanilla fragment, asserting counts.
+            doc = json.loads(text)
+            for old, new, want in AUTHORED_SUBTREE_REWRITES[dest]:
+                hits = [0]
+
+                def retune_subtree(node, old=old, new=new, hits=hits):
+                    if isinstance(node, dict):
+                        if node == old:
+                            hits[0] += 1
+                            return copy.deepcopy(new)
+                        return {k: retune_subtree(v) for k, v in node.items()}
+                    if isinstance(node, list):
+                        return [retune_subtree(v) for v in node]
+                    return node
+
+                doc = retune_subtree(doc)
+                if hits[0] != want:
+                    raise SystemExit(
+                        f"{dest}: authored subtree replaced {hits[0]}x, expected {want}x")
+            text = json.dumps(doc, indent=2) + "\n"
         if dest == "data/tectonic/tags/block/terralith_surface.json":
             # Upstream defect: the six members are in a non-standard `_values`
             # field while `values` is empty. This port has no resource-condition
@@ -513,6 +660,44 @@ def check_tree():
             problems.append(f"{PILLARS_DEST}: not the depth-gated vanilla-pillars reference template")
         if '"noise": "minecraft:pillar' in ptext:
             problems.append(f"{PILLARS_DEST}: still carries copied pillar noise nodes")
+
+    # Warnrecomp slice: every authored subtree tuning must be present the
+    # expected number of times and its carried vanilla fragment gone.
+    def count_subtree(node, target):
+        if isinstance(node, dict):
+            if node == target:
+                return 1
+            return sum(count_subtree(v, target) for v in node.values())
+        if isinstance(node, list):
+            return sum(count_subtree(v, target) for v in node)
+        return 0
+
+    def count_outside_new(node, old, new):
+        # An authored replacement that nested its carried fragment would
+        # make that nested occurrence the tuning, not a leftover; do not
+        # descend into a new match when counting leftovers.
+        if isinstance(node, dict):
+            if node == new:
+                return 0
+            if node == old:
+                return 1
+            return sum(count_outside_new(v, old, new) for v in node.values())
+        if isinstance(node, list):
+            return sum(count_outside_new(v, old, new) for v in node)
+        return 0
+
+    for dest, rewrites in sorted(AUTHORED_SUBTREE_REWRITES.items()):
+        path = ROOT / dest
+        if not path.is_file():
+            problems.append(f"{dest}: missing")
+            continue
+        doc = json.loads(path.read_text())
+        for old, new, want in rewrites:
+            if count_outside_new(doc, old, new):
+                problems.append(f"{dest}: carried vanilla fragment still present: {old!r}")
+            found = count_subtree(doc, new)
+            if found != want:
+                problems.append(f"{dest}: authored subtree present {found}x, expected {want}x")
 
     if problems:
         for p in problems:

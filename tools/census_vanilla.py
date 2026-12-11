@@ -15,9 +15,12 @@ against the prepared vanilla resources (data/minecraft/worldgen/**):
       so a spline table carried under a tectonic coordinate still
       matches the same table under a minecraft coordinate;
 * a subtree is FLAGGED when it matches a vanilla subtree and is either
-  a spline with >= 4 points, or >= 250 canonical bytes with >= 8 nodes.
-  Smaller matches are reported as warnings only (generic idioms such as
-  a bare abs/noise node are not reproduced tables);
+  a spline with >= 4 points, or >= 120 canonical bytes (lowered from
+  250 bytes with a >= 8-node minimum by the warnrecomp slice: the
+  warn-level recompositions of 120-208 bytes are reproduced fragments,
+  not generic idioms; smaller matches are not indexed). A noise file
+  equal to a vanilla noise after trailing-zero trimming is likewise
+  flagged (its trailing zeros are inert in both shapes);
 * dependency closure: string references between packaged density
   functions and noises are graphed, and for every flagged file the
   transitive reverse dependents inside the package are listed.
@@ -197,7 +200,7 @@ def main(argv=None):
             "sha256_file": sha_text(packaged[rel].decode(errors="replace")) if rel in packaged else "",
         }
         rows.append(row)
-        if kind in ("noise-exact", "subtree-exact", "subtree-structural"):
+        if kind in ("noise-exact", "noise-trimmed-equal", "subtree-exact", "subtree-structural"):
             flagged_files.setdefault(rel, []).append(row)
 
     # ---- noise files ----
@@ -234,7 +237,7 @@ def main(argv=None):
                     if key in table and len(c) >= 120:
                         vfile, vpath, vlen, vnodes, vpts = table[key]
                         npts = spline_points(node) if is_spline(node) else points_dict_points(node)
-                        is_flag = (npts >= 4) or (len(c) >= 250 and node_count(node) >= 8)
+                        is_flag = (npts >= 4) or len(c) >= 120
                         kind = f"subtree-{mode}" if is_flag else f"warn-{mode}"
                         record(rel, kind,
                                f"subtree at {path} matches {vfile}{vpath}",
@@ -304,7 +307,7 @@ def main(argv=None):
         if row["kind"].startswith("warn"):
             print(f"WARN   {row['file']} {row['kind']} {row['detail']} bytes={row['canonical_bytes']}")
         elif row["kind"] == "noise-trimmed-equal":
-            print(f"NEAR   {row['file']} {row['detail']}")
+            print(f"FLAGGED {row['file']} noise-trimmed-equal {row['detail']}")
 
     # references already pointing at minecraft (evidence referencing works)
     minecraft_refs = sorted({t for ts in refs.values() for t in ts if t.startswith("minecraft:")})

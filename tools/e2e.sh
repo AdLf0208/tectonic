@@ -34,9 +34,10 @@
 #   SELFTEST=vanillatables tools/e2e.sh # inverted census assertion (the vanilla-copy
 #                                     census must be green; inverting it fails) -> FAIL EXIT:1
 # In the default run the vanillatables census (tools/census_vanilla.py against
-# $RES/data/minecraft/worldgen) must pass, the three omitted exact-copy noise
-# files must be absent, and all seven density readouts must equal the exact
-# 0.1.3 values at seed 20261105 (before/after comparability).
+# $RES/data/minecraft/worldgen, at the warnrecomp slice's lowered 120-byte
+# threshold with trimmed-equal noises flagged) must pass, the four omitted
+# exact-copy noise files must be absent, and all seven density readouts must
+# equal the exact 0.1.3 values at seed 20261105 (before/after comparability).
 set -euo pipefail
 export LC_ALL=C
 
@@ -278,13 +279,13 @@ if [ "$SELFTEST" = vanillatables ]; then
 else
     [ "$census_rc" = 0 ] \
         || fail "vanillatables census flagged packaged copies (exit $census_rc)"
-    # The three omitted exact-copy noises must be absent from the tree the
+    # The four omitted exact-copy noises must be absent from the tree the
     # launcher package was built from.
-    for gone in island/erosion island/ridge ocean2; do
+    for gone in island/erosion island/ridge ocean2 region/heart/jungle_pillar; do
         [ ! -e "$PORT/data/tectonic/worldgen/noise/$gone.json" ] \
             || fail "omitted vanilla-copy noise $gone.json is still packaged"
     done
-    echo "census green; omitted noises absent (island/erosion, island/ridge, ocean2)"
+    echo "census green; omitted noises absent (island/erosion, island/ridge, ocean2, region/heart/jungle_pillar)"
 fi
 
 say "carried data summary"

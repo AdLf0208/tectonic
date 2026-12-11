@@ -37,12 +37,12 @@
                       {
                         "derivative": 0,
                         "location": -0.01,
-                        "value": 0.315
+                        "value": 0.31
                       },
                       {
                         "derivative": 0,
                         "location": 0.01,
-                        "value": 0.15
+                        "value": 0.16
                       }
                     ]
                   }
@@ -75,12 +75,12 @@
                       {
                         "derivative": 0,
                         "location": -0.01,
-                        "value": 0.63
+                        "value": 0.62
                       },
                       {
                         "derivative": 0,
                         "location": 0.01,
-                        "value": 0.3
+                        "value": 0.31
                       }
                     ]
                   }

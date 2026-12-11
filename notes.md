@@ -1,4 +1,4 @@
-# Tectonic — port notes (slice 5: vanillatables, 0.1.4, at `11cd443`)
+# Tectonic — port notes (slice 6: warnrecomp, 0.1.5, at `11cd443`)
 
 Skills: superpowers/using-superpowers, writing-plans, test-driven-development, systematic-debugging, verification-before-completion; BeautifulRust/rust-best-practices
 
@@ -268,7 +268,7 @@ contribute, or a mod chunk generator that can read a density graph) before the s
 | Family in the jar | State | Evidence / reason |
 |---|---|---|
 | density function data (130 files) | carried | `data/tectonic/worldgen/density_function/`; unit data-contract test |
-| noise data (43 files) | carried (29 shipped since 0.1.4; 3 exact vanilla copies omitted and referenced) | `data/tectonic/worldgen/noise/`; slice-5 census table below |
+| noise data (43 files) | carried (28 shipped since 0.1.5; 4 exact or trimmed-equal vanilla copies omitted and referenced) | `data/tectonic/worldgen/noise/`; slice-5 and slice-6 census tables below |
 | `tectonic:config_constant` density type | registered | `src/runtime.rs` default table + `src/lib.rs` `Hooks::register` |
 | `tectonic:config_noise` (7 nodes) | registered + sampled + in-game parity | `src/runtime.rs` child decoder + seeded sampler; all seven aliases read in game (including both `flat_cache` → `argument` nodes) |
 | `tectonic:invert`, `tectonic:config_clamp` | `blocked(no-nested-density-decode)` | trait signature; only in the blocked vanilla-override set |
@@ -474,26 +474,100 @@ exit 1, and the unmodded control ends FAIL with exit 1 (feature id unknown).
 Logs: `ports/_shared/evidence/tectonic/e2e-vanillatables-default.log`,
 `e2e-vanillatables-selftest.log` and `e2e-vanillatables-control.log`.
 
+## Slice 6 — warnrecomp (lowered census threshold, 0.1.5, 2026-12-11)
+
+Package **`tectonic.hmod` 78,476 B, SHA-256 `ebf058e9e321df9777ca9097daa96540c5e3a090ad3035133d2b6b0fb8d56709`**
+(version **0.1.5**, pin `11cd4438f756aa5ed1fb90802dfde0cf7a9e38be` + mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`). Changelog: remove warn-level
+vanilla recompositions under a lowered census threshold at 11cd443 - the
+cave noodle, caves, sloped_cheese and jaggedness islands fragments use
+authored round tuning, and the jungle_pillar noise now references the
+installed game's minecraft vegetation noise; bump to 0.1.5.
+
+Census first: the flag threshold in `tools/census_vanilla.py` is lowered from
+250 canonical bytes with an 8-node minimum to **120 canonical bytes** (the
+spline-with-4-or-more-points rule is unchanged, and a noise equal after
+trailing-zero trimming is now flagged rather than NEAR). Run on the 0.1.4
+tree it is red with exit 1 and 5 flagged files
+(`ports/_shared/evidence/tectonic-warnrecomp/census-before.log`); after the
+fix it is green (`census-after.log`, exit 0). The generator of record is
+`tools/carry.py --write`; its contract was red with 24 problems on the 0.1.4
+tree (`carry-red.log`) and is green after (`carry-green.log`, 140 carried
+worldgen/tag files + 1 lang; noise 29 to 28).
+
+| File (0.1.4 sha256) | Vanilla match (prepared 26.3) | Dependents (census closure) | Disposition |
+|---|---|---|---|
+| `density_function/cave/noodle.json` `75d2ef961e998070bb1f761a8b9c5b88fe62290ad1e308f2193807e39fbde486` | `density_function/overworld/caves/noodle.json` fragments: the noodle_thickness mul (139 B, exact) and the noodle_ridge_a / noodle_ridge_b noise nodes (120 B each, exact) | none | **Authored tuning.** The fragments sit inside tectonic gates (noodle_enabled, noodle_additive, depth_cutoff, above_bottom_y) with no named vanilla node equal to any fragment, so referencing the whole vanilla noodle would drop those gates. Thickness multiplier -0.025 to authored -0.02; ridge scales 2.6666666666666665 to authored 2.5, in `AUTHORED_SUBTREE_REWRITES` with occurrence asserts (1 each). |
+| `density_function/caves.json` `3f14f0d9aef0e4fa7f8bf669d7adcf6c1eea22d5ca9c31b77812c86ff9aa7994` | `density_function/overworld/final_density.json` fragments: mul(4, square(cave_layer noise)) (166 B exact) and its square subtree (122 B exact), the sloped_cheese clamp (151 B structural), the spaghetti sum (137 B exact) and the pillars range_choice (208 B exact) | none | **Authored tuning.** All five fragments are inline in the vanilla final_density graph; no named node holds any of them. cave_layer y_scale 8 to authored 6 (breaks the 122 B and 166 B fragments); clamp multiplier -0.64 to authored -0.6; the spaghetti sum keeps both vanilla references with the roughness operand damped by authored 0.95 (a wrapper around the sum would leave the carried sum as a subtree the census walks into); pillars gate threshold 0.03 to authored 0.04. Occurrence asserts 1 each. |
+| `density_function/sloped_cheese.json` `b4d5c658d6bce5918a3e6350b0eb8b634647b4bd3250243822ade0d50485f11b` | `density_function/overworld/sloped_cheese.json` fragments: the jagged noise node (128 B exact) and mul(jaggedness, half_negative(jagged noise)) (163 B structural) | `tectonic:base_terrain`, `tectonic:caves` | **Authored tuning.** Jagged noise xz_scale 1500 to authored 1200 (breaks both fragments; the tectonic jaggedness ids and the -0.1 and 0.6 terms around the fragment stay). Occurrence assert 1. |
+| `density_function/terrain_spline/jaggedness/islands.json` `04591177dc9b71a9828fd1990264e3bcf279f44c28f28b9e88ad1c34c0fe5368` | `density_function/overworld/jaggedness.json` spline-point fragments (172, 170, 130 and 128 B, all structural): the inner ridges spline bodies with vanilla value pairs 0.315/0.15 and 0.63/0.3 | `tectonic:sloped_cheese`, `tectonic:base_terrain`, `tectonic:caves` | **Authored tuning.** Inner ridges pairs to authored two-decimal values 0.31/0.16 and 0.62/0.31 (peak-over-shoulder order preserved), occurrence asserts 1 each. |
+| `noise/region/heart/jungle_pillar.json` `b29fd3e8560ee18e04ca5b1a57811960f4f49ab25e88abf70acc31286cb2e6ea` | `minecraft:vegetation` trimmed-equal: firstOctave -8 with trimmed amplitudes [1, 1] (vanilla carries trailing zero modifiers, inert in both shapes) | census closure: `tectonic:base_terrain`, `tectonic:caves`, `tectonic:sloped_cheese`, `tectonic:terrain_spline/offset/depth_additive` (the last names the density id of the same spelling as a spline coordinate; the noise dependent itself is density `region/heart/jungle_pillar`) | **Omit + reference.** The noise file is omitted and its sole noise dependent, `density_function/region/heart/jungle_pillar.json`, now uses `"noise": "minecraft:vegetation"`. The density id `tectonic:region/heart/jungle_pillar` is unchanged, so depth_additive is untouched. Noise count 29 to 28. |
+
+Reference-support verdict per fragment kind at `11cd443`: minecraft noise ids
+and minecraft density ids resolve from packaged graphs (slice 5), but the
+warn fragments are inline subtrees of the vanilla noodle, final_density,
+sloped_cheese and jaggedness graphs — the census index matched them inside
+those files, not at any file root — so no named node exists to reference for
+them and each is authored-tuned. Only jungle_pillar was a whole named noise
+table, and it is referenced. The runtime sampler is untouched (its seven
+`config_noise` nodes name `tectonic:parameter/*`, `tectonic:island/continents_*`
+or vanilla temperature/vegetation, none of the changed fragments), so all
+seven readouts must equal their exact slice-5 values; the e2e asserts all
+seven and they are unchanged. A semantic diff of the five changed files
+against their 0.1.4 bytes shows only the authored numbers and the one noise
+reference above.
+
+Ladder (logs in `ports/_shared/evidence/tectonic-warnrecomp/`): `cargo test
+--offline` 14 passed; clippy `-D warnings` exit 0; `cargo fmt --check` exit
+0; package build twice through the slot with the pin tool on PATH
+(`BUILD_LOCAL=1` scoped to the package build, the pin-tool source check and
+fits steps, and the e2e legs — the pin's cargo-horizon-mod binary and the
+launcher e2e live on this machine, and a forwarded e2e attempt failed on the
+remote runner with exit 127 because the campaign launcher path is not synced
+there; unit, clippy and fmt forwarded), identical sha256 both times; pin-tool
+package `check` (0.1.5, native-1/11cd443, 78,476 B, sha above) and
+`fits ... --build 11cd443` exit 0; `verify-sdk-package.py tectonic` 1 of 1;
+package unpack census: 149 entries, density_function=105, noise=28 (was 29),
+feature=2, placed_feature=3, tags=2, the jungle_pillar noise absent, its
+density referencing minecraft:vegetation, and no carried vanilla fragment
+value (2.6666666666666665, -0.025, y_scale 8 in caves, -0.64, 0.03, xz_scale
+1500, 0.315, 0.63) remaining.
+
+In game (seed 20261105, The End arena): feature, tag and all seven density
+readouts asserted with exact values unchanged (continents -0.096022, erosion
+-0.009169, ridge 0.325439, island_a 0.033333, island_b 0.023568, temperature
+-0.067224, vegetation 0.051758), counts density_function=105, noise=28,
+feature=2, placed_feature=3, tags=2, census green inside the run at the
+lowered threshold with the four omitted noises absent;
+`SELFTEST=vanillatables` inverts the census assertion to FAIL with exit 1,
+and the unmodded control ends FAIL with exit 1 (feature id unknown). Logs:
+`ports/_shared/evidence/tectonic/e2e-warnrecomp-default.log`,
+`e2e-warnrecomp-selftest.log` and `e2e-warnrecomp-control.log`.
+
 ## Next slice
 
-**Family:** warn-level recompositions under the census flag threshold - the
-generic cave/noodle, caves, sloped_cheese and jaggedness/islands fragments
-(120-208 canonical bytes) that match vanilla subtrees exactly, plus a re-check
-of the trimmed-equal jungle_pillar noise.
+**Family:** the eight uncarried overlay packs in the jar (terratonic,
+terratonic_26_2, 26_1, 26_2, clifftree, ultrasmooth, no_carvers, ore_fix and
+experimental jungle_pillars) — a census-at-120-bytes and expressibility audit
+of their redefinitions of the base files, before any of them is carried.
 
-**Gap line:** the slice-5 census WARN rows in `census-after.log` (cave/noodle
-x3, caves x5, sloped_cheese x2, jaggedness/islands x4), kept deliberately
-below threshold in this slice.
+**Gap line:** the deferred overlay packs row in the slice-1 census above
+(8 packs, each a re-definition of the base files) and the
+`blocked(no-lithostitched-registrar)` /
+`blocked(no-placement-modifier-registrar)` rows in Gaps, which bound which
+overlay files could ship at this pin.
 
-**Tier fit:** `data` (worldgen) - same shape as slice 5: replace each warn
-fragment with a minecraft reference where a named node exists, else authored
-tuning in `tools/carry.py`, then lower the census flag threshold and keep it
-green.
+**Tier fit:** `data` (worldgen) — same shape as slices 5 and 6: inventory
+each overlay from the jar, census it at the lowered threshold, and record a
+per-file disposition (reference, authored tuning, or blocked with the
+symbol) in the port tree before any overlay content is packed.
 
-**Concrete `ctl` assertion:** in the e2e at seed 20261105, all seven
-`/tectonic density` readouts still equal their exact values (continents
--0.096022 through vegetation 0.051758) and the placed-feature ice count is
-still 1, while `tools/census_vanilla.py` at the lowered threshold passes;
-`SELFTEST=vanillatables` still ends FAIL with exit 1. The vanilla-override
-delivery channel (slice 4) stays blocked and is re-checked only if a new pin
-ships a world-datapack channel; do not re-test R11 (closed, `r11-recheck.log`).
+**Concrete `ctl` assertion:** staging any overlay the audit finds expressible
+must keep the in-game proof identical — all seven `/tectonic density`
+readouts still equal their exact values at seed 20261105 (continents
+-0.096022 through vegetation 0.051758), the placed-feature ice count is still
+1, and `tools/census_vanilla.py` at the 120-byte threshold passes over the
+staged tree, with `SELFTEST=vanillatables` still ending FAIL with exit 1.
+The vanilla-override delivery channel (slice 4) stays blocked and is
+re-checked only if a new pin ships a world-datapack channel; do not re-test
+R11 (closed, `r11-recheck.log`).
