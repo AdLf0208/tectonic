@@ -1,6 +1,6 @@
 id = "tectonic"
 name = "Tectonic"
-version = "0.1.3"
+version = "0.1.4"
 description = """Terrain shaping brought to new heights, grander and more varied than ever before.
 This version carries Tectonic's density-function and noise data, its configured and
 placed features, tags and language file, and registers both config_constant and
@@ -8,7 +8,12 @@ config_noise density function types with a child-node decoder and a deterministi
 sampler. The /tectonic density readout resolves all seven carried config_noise
 nodes, including the flat_cache -> argument temperature/vegetation pair, and proves
 in game that each key/noise samples a value distinct from a constant control.
-Re-cut at Horizon 11cd443. Terrain replacement stays blocked: the level_reset hook exists, but the .hmod package fence refuses data/minecraft/worldgen, so the vanilla-override set cannot ship."""
+Re-cut at Horizon 11cd443. Terrain replacement stays blocked: the level_reset hook exists, but the .hmod package fence refuses data/minecraft/worldgen, so the vanilla-override set cannot ship.
+0.1.4 removes reproduced vanilla worldgen tables (registry rule 4): the island
+erosion and ridge noises and the ocean2 noise now reference the installed game's
+minecraft erosion, ridge and surface_secondary noises, underground-river pillars
+reference minecraft overworld caves pillars behind the tectonic depth gate, and
+the island ridges spline tables use independently authored tuning values."""
 authors = ["Apollo (upstream, MIT)", "AdLf0208 (port)"]
 license = "MIT"
 license_url = "https://github.com/Apollounknowndev/tectonic"

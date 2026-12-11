@@ -1,5 +1,36 @@
 # Tectonic — validation record
 
+## v0.1.4 — vanillatables (2026-12-11)
+
+Pin **`11cd4438f756aa5ed1fb90802dfde0cf7a9e38be`**, mixins `e59da9094f0c2fdda6c627fe9eff22dec6a906f0`.
+Removes reproduced vanilla worldgen tables (PR #1840 rule 4): three exact-copy
+noise files omitted and referenced (`minecraft:erosion` orphan dropped,
+`minecraft:ridge`, `minecraft:surface_secondary`), pillars rewritten as the
+tectonic depth gate times `minecraft:overworld/caves/pillars`, island ridges
+spline tables replaced with authored tuning in `tools/carry.py`. Census
+(`tools/census_vanilla.py`) red on 0.1.3, green after; carry contract 141
+worldgen/tag files (noise 29, was 32).
+
+| | |
+|---|---|
+| package | `ports/tectonic/tectonic.hmod` |
+| size | **78,615 B** |
+| SHA-256 | `5ea6f511b8dd0478ee2f6de5c86f3a7823c59affdac20819e2a55cb6faf0dfc6` |
+| version | **0.1.4** (manifest + `Cargo.toml`) |
+| entries | **150** |
+| check | pin tool `check`: *0.1.4, native-1/11cd443…/e59da909…*, 78,615 B |
+| fits | pin tool `fits --build 11cd443`: **`11cd443  made for`** |
+| unit / clippy / fmt | 14 passed; clippy exit 0; fmt exit 0 |
+| e2e | see notes slice 5 (`e2e-vanillatables-*.log`) |
+
+Logs: `ports/_shared/evidence/tectonic-vanillatables/` (census before/after,
+carry red/green, unit, clippy, fmt, package build x2 with identical sha,
+package check/fits, verify-sdk-package, unpack census). Package build, source
+check and fits ran local through a slot (`BUILD_LOCAL=1` scoped to those steps;
+the pin tool binary lives only here); unit/clippy/fmt forwarded to the remote
+runner. Terrain replacement stays `blocked(level_reset:no-shippable-override-channel)`
+as in v0.1.3.
+
 ## v0.1.3 — re-pin to `11cd443` (2026-12-09)
 
 Pin **`11cd4438f756aa5ed1fb90802dfde0cf7a9e38be`**, mixins

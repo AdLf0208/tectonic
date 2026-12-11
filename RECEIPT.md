@@ -1,11 +1,11 @@
-# Package receipt — tectonic 0.1.3
+# Package receipt — tectonic 0.1.4
 
 | field | value |
 |---|---|
-| version | `0.1.3` |
+| version | `0.1.4` |
 | file | `tectonic.hmod` |
-| bytes | 79,297 |
-| sha256 | `c0909adabfcbb2de636f3721b9e68a5582f0b46ac5e6dc44d482cccc1761d876` |
+| bytes | 78,615 |
+| sha256 | `5ea6f511b8dd0478ee2f6de5c86f3a7823c59affdac20819e2a55cb6faf0dfc6` |
 | source | this tag — the tree here is the source that produced the archive |
 | game | 26.3 |
 | horizon | `11cd4438f756aa5ed1fb90802dfde0cf7a9e38be` |

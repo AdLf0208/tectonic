@@ -72,14 +72,14 @@
                     "coordinate": "tectonic:noise/island/ridges_folded",
                     "points": [
                       {
-                        "derivative": 0.37788022,
+                        "derivative": 0.36,
                         "location": -1,
-                        "value": -0.115760356
+                        "value": -0.11
                       },
                       {
-                        "derivative": 0.37788022,
+                        "derivative": 0.36,
                         "location": 1,
-                        "value": 0.6400001
+                        "value": 0.61
                       }
                     ]
                   }
@@ -93,12 +93,12 @@
                       {
                         "derivative": 0,
                         "location": -1,
-                        "value": -0.2222
+                        "value": -0.2
                       },
                       {
                         "derivative": 0,
                         "location": -0.75,
-                        "value": -0.2222
+                        "value": -0.2
                       },
                       {
                         "derivative": 0,
@@ -107,18 +107,18 @@
                       },
                       {
                         "derivative": 0,
-                        "location": 0.5954547,
-                        "value": 2.9802322E-8
+                        "location": 0.55,
+                        "value": 0.0
                       },
                       {
-                        "derivative": 0.2534563,
-                        "location": 0.6054547,
-                        "value": 2.9802322E-8
+                        "derivative": 0.22,
+                        "location": 0.62,
+                        "value": 0.0
                       },
                       {
-                        "derivative": 0.2534563,
+                        "derivative": 0.22,
                         "location": 1,
-                        "value": 0.100000024
+                        "value": 0.09
                       }
                     ]
                   }
@@ -139,14 +139,14 @@
                     "coordinate": "tectonic:noise/island/ridges_folded",
                     "points": [
                       {
-                        "derivative": 0.37788022,
+                        "derivative": 0.36,
                         "location": -1,
-                        "value": -0.115760356
+                        "value": -0.11
                       },
                       {
-                        "derivative": 0.37788022,
+                        "derivative": 0.36,
                         "location": 1,
-                        "value": 0.6400001
+                        "value": 0.61
                       }
                     ]
                   }
@@ -160,12 +160,12 @@
                       {
                         "derivative": 0,
                         "location": -1,
-                        "value": -0.2222
+                        "value": -0.2
                       },
                       {
                         "derivative": 0,
                         "location": -0.75,
-                        "value": -0.2222
+                        "value": -0.2
                       },
                       {
                         "derivative": 0,
@@ -174,18 +174,18 @@
                       },
                       {
                         "derivative": 0,
-                        "location": 0.5954547,
-                        "value": 2.9802322E-8
+                        "location": 0.55,
+                        "value": 0.0
                       },
                       {
-                        "derivative": 0.2534563,
-                        "location": 0.6054547,
-                        "value": 2.9802322E-8
+                        "derivative": 0.22,
+                        "location": 0.62,
+                        "value": 0.0
                       },
                       {
-                        "derivative": 0.2534563,
+                        "derivative": 0.22,
                         "location": 1,
-                        "value": 0.100000024
+                        "value": 0.09
                       }
                     ]
                   }
@@ -206,14 +206,14 @@
                     "coordinate": "tectonic:noise/island/ridges_folded",
                     "points": [
                       {
-                        "derivative": 0.37788022,
+                        "derivative": 0.36,
                         "location": -1,
-                        "value": -0.115760356
+                        "value": -0.11
                       },
                       {
-                        "derivative": 0.37788022,
+                        "derivative": 0.36,
                         "location": 1,
-                        "value": 0.6400001
+                        "value": 0.61
                       }
                     ]
                   }
@@ -227,12 +227,12 @@
                       {
                         "derivative": 0,
                         "location": -1,
-                        "value": -0.2222
+                        "value": -0.2
                       },
                       {
                         "derivative": 0,
                         "location": -0.75,
-                        "value": -0.2222
+                        "value": -0.2
                       },
                       {
                         "derivative": 0,
@@ -241,18 +241,18 @@
                       },
                       {
                         "derivative": 0,
-                        "location": 0.5954547,
-                        "value": 2.9802322E-8
+                        "location": 0.55,
+                        "value": 0.0
                       },
                       {
-                        "derivative": 0.2534563,
-                        "location": 0.6054547,
-                        "value": 2.9802322E-8
+                        "derivative": 0.22,
+                        "location": 0.62,
+                        "value": 0.0
                       },
                       {
-                        "derivative": 0.2534563,
+                        "derivative": 0.22,
                         "location": 1,
-                        "value": 0.100000024
+                        "value": 0.09
                       }
                     ]
                   }
@@ -275,17 +275,17 @@
                       {
                         "derivative": 0,
                         "location": -1,
-                        "value": 0.2
+                        "value": 0.18
                       },
                       {
-                        "derivative": 0.43317974,
+                        "derivative": 0.42,
                         "location": 0,
-                        "value": 0.44682026
+                        "value": 0.43
                       },
                       {
-                        "derivative": 0.43317974,
+                        "derivative": 0.42,
                         "location": 1,
-                        "value": 0.88
+                        "value": 0.85
                       }
                     ]
                   }
@@ -299,17 +299,17 @@
                       {
                         "derivative": 0,
                         "location": -1,
-                        "value": 0.2
+                        "value": 0.18
                       },
                       {
-                        "derivative": 0.3917051,
+                        "derivative": 0.38,
                         "location": 0,
-                        "value": 0.30829495
+                        "value": 0.3
                       },
                       {
-                        "derivative": 0.3917051,
+                        "derivative": 0.38,
                         "location": 1,
-                        "value": 0.70000005
+                        "value": 0.68
                       }
                     ]
                   }
@@ -332,17 +332,17 @@
                       {
                         "derivative": 0,
                         "location": -1,
-                        "value": 0.2
+                        "value": 0.18
                       },
                       {
-                        "derivative": 0.4608295,
+                        "derivative": 0.45,
                         "location": 0,
-                        "value": 0.5391705
+                        "value": 0.52
                       },
                       {
-                        "derivative": 0.4608295,
+                        "derivative": 0.45,
                         "location": 1,
-                        "value": 1.0
+                        "value": 0.97
                       }
                     ]
                   }
@@ -356,17 +356,17 @@
                       {
                         "derivative": 0,
                         "location": -1,
-                        "value": 0.2
+                        "value": 0.18
                       },
                       {
-                        "derivative": 0.4608295,
+                        "derivative": 0.45,
                         "location": 0,
-                        "value": 0.5391705
+                        "value": 0.52
                       },
                       {
-                        "derivative": 0.4608295,
+                        "derivative": 0.45,
                         "location": 1,
-                        "value": 1.0
+                        "value": 0.97
                       }
                     ]
                   }

@@ -31,6 +31,12 @@
 #   TAG_SELFTEST=1 tools/e2e.sh       # inverted tag assertion -> FAIL EXIT:1
 #   SELFTEST=density tools/e2e.sh     # inverted density assertion (expect equal) -> FAIL EXIT:1
 #   SELFTEST=density-nested tools/e2e.sh # inverted nested assertion (temperature must equal the constant) -> FAIL EXIT:1
+#   SELFTEST=vanillatables tools/e2e.sh # inverted census assertion (the vanilla-copy
+#                                     census must be green; inverting it fails) -> FAIL EXIT:1
+# In the default run the vanillatables census (tools/census_vanilla.py against
+# $RES/data/minecraft/worldgen) must pass, the three omitted exact-copy noise
+# files must be absent, and all seven density readouts must equal the exact
+# 0.1.3 values at seed 20261105 (before/after comparability).
 set -euo pipefail
 export LC_ALL=C
 
@@ -219,6 +225,13 @@ say "nested config_noise nodes resolve their key/noise at game time"
 # key/noise never resolved. A value equal to the constant control means the
 # word alias resolved to the wrong node. Both are fail-capable assertions.
 temperature_value=""
+# Exact 0.1.3 readouts at [0,64,0] seed 20261105 (slice-4 transcript in
+# notes.md). The vanillatables slice does not touch the sampler, so every
+# value must be unchanged after it.
+declare -A EXPECTED_DENSITY=(
+    [erosion]=-0.009169 [ridge]=0.325439 [island_a]=0.033333
+    [island_b]=0.023568 [temperature]=-0.067224 [vegetation]=0.051758
+)
 for alias in erosion ridge island_a island_b temperature vegetation; do
     value=$(read_density "$alias") || fail "the $alias alias did not resolve to a carried node"
     [[ "$value" =~ ^-?[0-9]+\.[0-9]{6}$ ]] \
@@ -227,6 +240,8 @@ for alias in erosion ridge island_a island_b temperature vegetation; do
         || fail "$alias fell through to the config_constant 0.0"
     [ "$value" != "$const_value" ] \
         || fail "$alias sampled the carried constant control ($const_value)"
+    [ "$value" = "${EXPECTED_DENSITY[$alias]}" ] \
+        || fail "$alias changed vs 0.1.3: got $value, expected ${EXPECTED_DENSITY[$alias]}"
     echo "carried config_noise: $alias -> $value"
     if [ "$alias" = temperature ]; then temperature_value=$value; fi
 done
@@ -246,6 +261,31 @@ unknown_node=$(ctl messages 40 | jq -r '.chat[]' \
 echo "unknown-node differential: $unknown_node"
 grep -q 'unknown carried density node' <<<"$unknown_node" \
     || fail "an unknown density node id was not refused: $unknown_node"
+
+say "vanillatables census: packaged worldgen data vs prepared vanilla 26.3"
+# Registry rule 4 (PR #1840): no packaged noise/spline/pillar table may
+# reproduce a complete vanilla table. The census tool hashes every packaged
+# worldgen file against $RES/data/minecraft/worldgen and exits 1 on any
+# flagged copy; the default leg requires exit 0.
+census_out=$(python3 "$PORT/tools/census_vanilla.py" \
+    --vanilla "$RES/data/minecraft/worldgen" 2>&1) && census_rc=0 || census_rc=$?
+echo "$census_out" | tail -3
+if [ "$SELFTEST" = vanillatables ]; then
+    # Inverted assertion: require flagged copies to exist. The census is
+    # green, so this leg fails as designed.
+    [ "$census_rc" != 0 ] \
+        || fail "SELFTEST=vanillatables: census is green; the inverted assertion expected flagged vanilla copies"
+else
+    [ "$census_rc" = 0 ] \
+        || fail "vanillatables census flagged packaged copies (exit $census_rc)"
+    # The three omitted exact-copy noises must be absent from the tree the
+    # launcher package was built from.
+    for gone in island/erosion island/ridge ocean2; do
+        [ ! -e "$PORT/data/tectonic/worldgen/noise/$gone.json" ] \
+            || fail "omitted vanilla-copy noise $gone.json is still packaged"
+    done
+    echo "census green; omitted noises absent (island/erosion, island/ridge, ocean2)"
+fi
 
 say "carried data summary"
 echo "density_function=$(find "$PORT/data/tectonic/worldgen/density_function" -name '*.json' | wc -l) " \

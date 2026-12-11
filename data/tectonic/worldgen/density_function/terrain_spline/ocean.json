@@ -46,7 +46,7 @@
                 "type": "minecraft:abs",
                 "argument": {
                   "type": "minecraft:noise",
-                  "noise": "tectonic:ocean2",
+                  "noise": "minecraft:surface_secondary",
                   "xz_scale": 0.1,
                   "y_scale": 0
                 }
@@ -61,7 +61,7 @@
               "argument1": 1.5,
               "argument2": {
                 "type": "minecraft:noise",
-                "noise": "tectonic:ocean2",
+                "noise": "minecraft:surface_secondary",
                 "xz_scale": 4,
                 "y_scale": 2
               }
