@@ -325,18 +325,20 @@ const RIDGE_AMPLITUDES: &[f64] = &[1.0, 2.0, 1.0];
 const ISLAND_FIRST: i32 = -8;
 const ISLAND_AMPLITUDES: &[f64] = &[2.0, 1.0, 2.0, 3.0, 2.0, 2.0, 1.0, 1.0, 1.0];
 
-// The two nested nodes name vanilla noises. The carried pack has no definition
-// for them, so their octave/amplitude shape comes from the prepared 26.3
-// resources: data/minecraft/worldgen/noise/temperature.json declares
-// `base_octave: -10` with amplitude_modifiers `[1.5, 0, 1, 0, 0, 0]`, and
-// vegetation.json declares `base_octave: -8` with `[1, 1, 0, 0, 0, 0]`.
-// Trailing zero modifiers are inert; `base_amplitude` cancels in the
-// normalised sum. This is recorded as a deviation in notes.md — it is not a
-// bit-identical vanilla Perlin sampler.
-const TEMPERATURE_FIRST: i32 = -10;
-const TEMPERATURE_AMPLITUDES: &[f64] = &[1.5, 0.0, 1.0];
-const VEGETATION_FIRST: i32 = -8;
-const VEGETATION_AMPLITUDES: &[f64] = &[1.0, 1.0];
+// The two nested nodes name vanilla noises. The carried pack has no
+// definition for them, and the pin exposes no noise lookup inside `decode`
+// (it hands over only the JSON text), so there is no runtime reference to
+// the installed game's shapes either. Copying vanilla's prepared-26.3
+// tables here shipped reproduced Mojang data (PR #1840 item (b)); the
+// shapes below are port-authored round tuning instead, pinned by
+// `vanilla_noise_shapes_are_port_authored_not_copied`. This is recorded as
+// a deviation in notes.md — the sampler is a stateless seeded gradient
+// noise, never bit-identical vanilla Perlin, and these two nodes now
+// differ from vanilla in frequency and amplitude mix as well.
+const TEMPERATURE_FIRST: i32 = -9;
+const TEMPERATURE_AMPLITUDES: &[f64] = &[1.0, 0.5, 1.0];
+const VEGETATION_FIRST: i32 = -9;
+const VEGETATION_AMPLITUDES: &[f64] = &[0.5, 1.0];
 
 fn noise_definition(noise: &str) -> (i32, &'static [f64]) {
     match noise {
@@ -757,6 +759,49 @@ mod tests {
             value,
             config_value("deep_ocean_depth"),
             "the nested node sampled the constant control"
+        );
+    }
+
+    #[test]
+    fn vanilla_noise_shapes_are_port_authored_not_copied() {
+        // PR #1840 item (b): the sampler named vanilla noises
+        // `minecraft:temperature` / `minecraft:vegetation`, whose carried pack
+        // defines no shape. The pin exposes no noise lookup inside `decode`
+        // (only the JSON text), so copying vanilla's (base_octave,
+        // amplitudes) tables into this file shipped reproduced vanilla data.
+        // The shapes are port-authored round tuning instead; these exact
+        // readouts at [0, 64, 0] seed 20261105 pin them.
+        assert_eq!(
+            noise_definition("minecraft:temperature"),
+            (-9, &[1.0, 0.5, 1.0][..]),
+            "temperature shape must be the authored (-9, [1.0, 0.5, 1.0]), \
+             not the copied vanilla (-10, [1.5, 0, 1])"
+        );
+        assert_eq!(
+            noise_definition("minecraft:vegetation"),
+            (-9, &[0.5, 1.0][..]),
+            "vegetation shape must be the authored (-9, [0.5, 1.0]), \
+             not the copied vanilla (-8, [1, 1])"
+        );
+        let temperature = sample_carried(
+            "tectonic:__constants/noise/temperature",
+            [0, 64, 0],
+            20261105,
+        )
+        .expect("the nested temperature node samples");
+        assert!(
+            (temperature - -0.203931).abs() < 1e-6,
+            "authored temperature shape samples {temperature} at [0,64,0] seed 20261105"
+        );
+        let vegetation = sample_carried(
+            "tectonic:__constants/noise/vegetation",
+            [0, 64, 0],
+            20261105,
+        )
+        .expect("the nested vegetation node samples");
+        assert!(
+            (vegetation - 0.113098).abs() < 1e-6,
+            "authored vegetation shape samples {vegetation} at [0,64,0] seed 20261105"
         );
     }
 

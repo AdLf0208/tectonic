@@ -1,32 +1,32 @@
 {
-  "type": "minecraft:clamp",
   "input": {
-    "type": "minecraft:mul",
     "argument1": {
-      "type": "tectonic:invert",
-      "argument": {
-        "type": "minecraft:clamp",
+      "input": {
         "input": {
-          "type": "tectonic:config_constant",
-          "key": "depth_cutoff_size"
+          "key": "depth_cutoff_size",
+          "type": "tectonic:config_constant"
         },
+        "max": 64,
         "min": 0.001,
-        "max": 64
-      }
+        "type": "minecraft:clamp"
+      },
+      "type": "minecraft:reciprocal"
     },
     "argument2": {
-      "type": "minecraft:add",
       "argument1": "tectonic:depth",
       "argument2": {
-        "type": "minecraft:mul",
         "argument1": -1,
         "argument2": {
-          "type": "tectonic:config_constant",
-          "key": "depth_cutoff_start"
-        }
-      }
-    }
+          "key": "depth_cutoff_start",
+          "type": "tectonic:config_constant"
+        },
+        "type": "minecraft:mul"
+      },
+      "type": "minecraft:add"
+    },
+    "type": "minecraft:mul"
   },
+  "max": 1,
   "min": 0,
-  "max": 1
+  "type": "minecraft:clamp"
 }

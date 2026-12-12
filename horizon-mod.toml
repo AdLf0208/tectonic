@@ -1,6 +1,6 @@
 id = "tectonic"
 name = "Tectonic"
-version = "0.1.5"
+version = "0.1.6"
 description = """Terrain shaping brought to new heights, grander and more varied than ever before.
 This version carries Tectonic's density-function and noise data, its configured and
 placed features, tags and language file, and registers both config_constant and
@@ -17,7 +17,13 @@ the island ridges spline tables use independently authored tuning values.
 0.1.5 removes the warn-level vanilla recompositions under a lowered census
 threshold (120 canonical bytes): the cave noodle, caves, sloped_cheese and
 jaggedness islands fragments use authored round tuning, and the jungle_pillar
-noise now references the installed game's minecraft vegetation noise."""
+noise now references the installed game's minecraft vegetation noise.
+0.1.6 completes the PR #1840 Mojang-data fix: the config_noise sampler no
+longer ships copied vanilla temperature/vegetation noise shapes (the pin
+exposes no runtime noise lookup, so both use port-authored round tuning),
+and the unconditional overlay.26_1 redefinitions are carried (lanterns
+place minecraft:iron_chain; depth_cutoff uses minecraft:reciprocal
+instead of the undecodable tectonic:invert)."""
 authors = ["Apollo (upstream, MIT)", "AdLf0208 (port)"]
 license = "MIT"
 license_url = "https://github.com/Apollounknowndev/tectonic"

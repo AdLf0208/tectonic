@@ -16,7 +16,7 @@
         }
       },
       "provider": {
-        "id": "minecraft:chain",
+        "id": "minecraft:iron_chain",
         "properties": {
           "axis": "y",
           "waterlogged": "false"

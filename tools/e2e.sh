@@ -37,7 +37,9 @@
 # $RES/data/minecraft/worldgen, at the warnrecomp slice's lowered 120-byte
 # threshold with trimmed-equal noises flagged) must pass, the four omitted
 # exact-copy noise files must be absent, and all seven density readouts must
-# equal the exact 0.1.3 values at seed 20261105 (before/after comparability).
+# equal their pinned exact values at seed 20261105: the five tectonic shapes
+# unchanged since 0.1.3, and temperature/vegetation at their 0.1.6
+# port-authored shapes (PR #1840 item (b): no copied vanilla parameters).
 set -euo pipefail
 export LC_ALL=C
 
@@ -156,6 +158,22 @@ else
     grep -q 'Successfully filled' <<<"$ice" || fail "the carried feature placed no minecraft:ice ($ice)"
 fi
 
+say "carried 26_1 lanterns feature places minecraft:iron_chain"
+# The unconditional overlay.26_1 redefinition renames the chain layer's
+# block from minecraft:chain (absent from 26.3) to minecraft:iron_chain.
+# Placing the feature must put iron_chain blocks in the arena; on the
+# 0.1.5 package (still minecraft:chain) this assertion fails — the
+# mojangdata slice carries the 26_1 redefinition, so it must now pass.
+reply=$(ctl command "place feature tectonic:underground_river/lanterns 60 90 40" 2>&1 || true)
+echo "lanterns feature reply: $(echo "$reply" | jq -r '.chat[0] // .' 2>/dev/null | head -c 120)"
+grep -qi 'Placed' <<<"$reply" || fail "the carried lanterns feature id did not place: $reply"
+ctl wait 5
+chains=$(ctl command "fill 55 79 35 65 95 45 minecraft:air replace minecraft:iron_chain" \
+    | jq -r '.chat[0] // ""')
+echo "carried lanterns feature: minecraft:iron_chain -> $chains"
+grep -q 'Successfully filled' <<<"$chains" \
+    || fail "the carried lanterns feature placed no minecraft:iron_chain ($chains)"
+
 say "carried block tag #tectonic:terralith_surface matches blackstone"
 end "setblock 50 80 50 minecraft:blackstone" >/dev/null
 ctl wait 5
@@ -226,12 +244,14 @@ say "nested config_noise nodes resolve their key/noise at game time"
 # key/noise never resolved. A value equal to the constant control means the
 # word alias resolved to the wrong node. Both are fail-capable assertions.
 temperature_value=""
-# Exact 0.1.3 readouts at [0,64,0] seed 20261105 (slice-4 transcript in
-# notes.md). The vanillatables slice does not touch the sampler, so every
-# value must be unchanged after it.
+# Exact readouts at [0,64,0] seed 20261105 (slice-4 transcript in notes.md).
+# The five tectonic shapes are unchanged since 0.1.3; temperature and
+# vegetation carry the 0.1.6 port-authored shapes (temperature -0.203931,
+# not the copied-vanilla -0.067224; vegetation 0.113098, not 0.051758) —
+# the mojangdata slice changes exactly those two sampler shapes.
 declare -A EXPECTED_DENSITY=(
     [erosion]=-0.009169 [ridge]=0.325439 [island_a]=0.033333
-    [island_b]=0.023568 [temperature]=-0.067224 [vegetation]=0.051758
+    [island_b]=0.023568 [temperature]=-0.203931 [vegetation]=0.113098
 )
 for alias in erosion ridge island_a island_b temperature vegetation; do
     value=$(read_density "$alias") || fail "the $alias alias did not resolve to a carried node"
@@ -242,7 +262,7 @@ for alias in erosion ridge island_a island_b temperature vegetation; do
     [ "$value" != "$const_value" ] \
         || fail "$alias sampled the carried constant control ($const_value)"
     [ "$value" = "${EXPECTED_DENSITY[$alias]}" ] \
-        || fail "$alias changed vs 0.1.3: got $value, expected ${EXPECTED_DENSITY[$alias]}"
+        || fail "$alias changed vs its pinned readout: got $value, expected ${EXPECTED_DENSITY[$alias]}"
     echo "carried config_noise: $alias -> $value"
     if [ "$alias" = temperature ]; then temperature_value=$value; fi
 done

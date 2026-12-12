@@ -300,6 +300,44 @@ AUTHORED_SUBTREE_REWRITES = {
     ],
 }
 
+# --- overlays slice (2026-12-12) --------------------------------------------
+# Census-first audit (tools/audit_overlays.py; evidence
+# tectonic-overlays/census-first.log) resolved nine physical overlay
+# directories in the jar: eight active pack.mcmeta entries
+# (`intentionally_empty` is an empty placeholder) plus
+# `overlay.terratonic_26_2`, which no entry references and which is
+# therefore inactive as shipped. Only `overlay.26_1`'s tectonic
+# redefinitions are carried; every other pack is blocked or deferred
+# with a per-pack verdict in notes.md and is not read by this tool.
+#
+# overlay.26_1 is unconditional by datapack format ([82, 999] in
+# pack.mcmeta, so it applies at 26.3) and redefines exactly two tectonic
+# files against the base pack:
+# * configured_feature/underground_river/lanterns.json: the chain layer's
+#   block id `minecraft:chain` (no blockstate in prepared 26.3) becomes
+#   `minecraft:iron_chain` (its 26.3 name). Carried verbatim from the
+#   overlay, then upgraded to the 26.3 feature shape like the base file.
+# * density_function/__constants/cave/depth_cutoff.json: the node
+#   `tectonic:invert` (1/x in the Java core) becomes the overlay's
+#   `minecraft:invert`. The pin does not decode `minecraft:invert`
+#   (crates/horizon-world/src/worldgen/density.rs unary table at
+#   11cd443 lists `minecraft:reciprocal`, field `input`, and no
+#   `invert`), so the node is carried in the pin's spelling:
+#   `minecraft:reciprocal` over `input`, with the overlay's argument
+#   subtree asserted equal to the base file's. --write asserts one
+#   replacement and that the overlay subtree matches the base one.
+# The overlay's third file (minecraft preliminary_surface_level) stays
+# pack-blocked by the .hmod namespace fence, like the 26.2 file.
+OVERLAY_26_1_LANTERNS = (
+    PACK + "overlay.26_1/data/tectonic/worldgen/configured_feature/"
+           "underground_river/lanterns.json")
+OVERLAY_26_1_DEPTH_CUTOFF = (
+    PACK + "overlay.26_1/data/tectonic/worldgen/density_function/"
+           "__constants/cave/depth_cutoff.json")
+LANTERNS_DEST = "data/tectonic/worldgen/feature/underground_river/lanterns.json"
+DEPTH_CUTOFF_DEST = ("data/tectonic/worldgen/density_function/"
+                    "__constants/cave/depth_cutoff.json")
+
 # The 26.3-shaped vanilla-override set: the jar's `data/minecraft/worldgen/**`
 # after `horizon-port-pack upgrade-datapack` rewrote it for 26.3. Counts are the
 # upgrade's own report (17 density + 2 shared, 2 noise, 1 noise_settings,
@@ -448,9 +486,98 @@ def write_tree():
     with zipfile.ZipFile(JAR) as zf:
         paths = carried_paths(zf.namelist())
         texts = {src: zf.read(src).decode("utf-8") for src, _ in paths}
+        overlay_texts = {
+            LANTERNS_DEST: zf.read(OVERLAY_26_1_LANTERNS).decode("utf-8"),
+            DEPTH_CUTOFF_DEST: zf.read(OVERLAY_26_1_DEPTH_CUTOFF).decode("utf-8"),
+        }
     changed = 0
     for src, dest in paths:
         text = texts[src]
+        if dest == LANTERNS_DEST:
+            # 26_1 overlay redefinition (see the overlays constants):
+            # the overlay's own text replaces the base file's, then the
+            # configured_feature upgrade below puts it in 26.3 shape.
+            text = overlay_texts[dest]
+            if '"Name": "minecraft:iron_chain"' not in text:
+                raise SystemExit(f"{dest}: 26_1 overlay does not name minecraft:iron_chain")
+            if '"Name": "minecraft:chain"' in text:
+                raise SystemExit(f"{dest}: 26_1 overlay still names minecraft:chain")
+
+            def rename_chain(node):
+                if isinstance(node, dict):
+                    return {k: ("minecraft:iron_chain"
+                                if k == "Name" and v == "minecraft:chain"
+                                else rename_chain(v))
+                            for k, v in node.items()}
+                if isinstance(node, list):
+                    return [rename_chain(v) for v in node]
+                return node
+
+            if rename_chain(json.loads(texts[src])) != json.loads(text):
+                raise SystemExit(
+                    f"{dest}: 26_1 overlay differs from the base file by "
+                    "more than the chain rename; refusing to guess")
+        if dest == DEPTH_CUTOFF_DEST:
+            # 26_1 overlay redefinition in the pin's spelling: the
+            # overlay's minecraft:invert node (1/x over `argument`)
+            # becomes minecraft:reciprocal over `input`. Assert the
+            # overlay argument subtree is the base file's
+            # tectonic:invert argument, and replace exactly once.
+            base_doc = json.loads(texts[src])
+            over_doc = json.loads(overlay_texts[dest])
+
+            def find_arg(node, want):
+                hits = []
+
+                def walk(n):
+                    if isinstance(n, dict):
+                        if n.get("type") == want:
+                            hits.append(n)
+                        for v in n.values():
+                            walk(v)
+                    elif isinstance(n, list):
+                        for v in n:
+                            walk(v)
+                walk(node)
+                return hits
+
+            base_nodes = find_arg(base_doc, "tectonic:invert")
+            over_nodes = find_arg(over_doc, "minecraft:invert")
+            if len(base_nodes) != 1 or len(over_nodes) != 1:
+                raise SystemExit(
+                    f"{dest}: expected one invert node in base and overlay, "
+                    f"got {len(base_nodes)} and {len(over_nodes)}")
+            if base_nodes[0].get("argument") != over_nodes[0].get("argument"):
+                raise SystemExit(
+                    f"{dest}: 26_1 overlay argument differs from the base "
+                    "tectonic:invert argument; refusing to guess")
+
+            def rename_type(node):
+                if isinstance(node, dict):
+                    return {k: ("minecraft:invert"
+                                if k == "type" and v == "tectonic:invert"
+                                else rename_type(v))
+                            for k, v in node.items()}
+                if isinstance(node, list):
+                    return [rename_type(v) for v in node]
+                return node
+
+            if rename_type(base_doc) != over_doc:
+                raise SystemExit(
+                    f"{dest}: 26_1 overlay differs from the base file by "
+                    "more than the invert rename; refusing to guess")
+            arg = over_nodes[0]["argument"]
+
+            def swap(node):
+                if isinstance(node, dict):
+                    if node.get("type") == "minecraft:invert":
+                        return {"type": "minecraft:reciprocal", "input": arg}
+                    return {k: swap(v) for k, v in node.items()}
+                if isinstance(node, list):
+                    return [swap(v) for v in node]
+                return node
+
+            text = json.dumps(swap(over_doc), indent=2, sort_keys=True) + "\n"
         if src.startswith(base := PACK + "data/tectonic/") and \
                 src[len(base):].startswith("worldgen/configured_feature/"):
             text = json.dumps(upgrade_feature(json.loads(text)), indent=2,
@@ -698,6 +825,41 @@ def check_tree():
             found = count_subtree(doc, new)
             if found != want:
                 problems.append(f"{dest}: authored subtree present {found}x, expected {want}x")
+
+    # Overlays slice: the carried 26_1 tectonic redefinitions must be in
+    # place (iron_chain lanterns; reciprocal depth_cutoff with no
+    # tectonic:invert or minecraft:invert node left in shipped data).
+    lanterns = ROOT / LANTERNS_DEST
+    if not lanterns.is_file():
+        problems.append(f"{LANTERNS_DEST}: missing")
+    else:
+        ltext = lanterns.read_text()
+        if '"id": "minecraft:iron_chain"' not in ltext:
+            problems.append(f"{LANTERNS_DEST}: does not place minecraft:iron_chain (26_1 overlay)")
+        if '"id": "minecraft:chain"' in ltext:
+            problems.append(f"{LANTERNS_DEST}: still names minecraft:chain, absent from 26.3")
+
+    def count_type(node, want):
+        if isinstance(node, dict):
+            return ((1 if node.get("type") == want else 0)
+                    + sum(count_type(v, want) for v in node.values()))
+        if isinstance(node, list):
+            return sum(count_type(v, want) for v in node)
+        return 0
+
+    depth_path = ROOT / DEPTH_CUTOFF_DEST
+    if not depth_path.is_file():
+        problems.append(f"{DEPTH_CUTOFF_DEST}: missing")
+    else:
+        ddoc = json.loads(depth_path.read_text())
+        if count_type(ddoc, "minecraft:reciprocal") != 1:
+            problems.append(f"{DEPTH_CUTOFF_DEST}: expected exactly one minecraft:reciprocal node (26_1 overlay, pin spelling)")
+        for bad in ("tectonic:invert", "minecraft:invert"):
+            if count_type(ddoc, bad):
+                problems.append(f"{DEPTH_CUTOFF_DEST}: still carries {bad}, which the pin cannot decode")
+    for path in (ROOT / "data/tectonic").rglob("*.json"):
+        if '"tectonic:invert"' in path.read_text():
+            problems.append(f"{path.relative_to(ROOT)}: still names tectonic:invert (removed by the 26_1 carry)")
 
     if problems:
         for p in problems:

@@ -1,6 +1,6 @@
-# Tectonic — port notes (slice 6: warnrecomp, 0.1.5, at `11cd443`)
+# Tectonic — port notes (slice 7: mojangdata, 0.1.6, at `11cd443`)
 
-Skills: superpowers/using-superpowers, writing-plans, test-driven-development, systematic-debugging, verification-before-completion; BeautifulRust/rust-best-practices
+Skills: superpowers/using-superpowers, writing-plans, test-driven-development, systematic-debugging, verification-before-completion; BeautifulRust/rust-best-practices, rust-review
 
 **Class + tier:** `content` / `data` (worldgen). Ledger row `ports/ledger.csv`:
 `tectonic,Tectonic,content,data,MIT,pending,P1,,ports/tectonic`; source map
@@ -74,15 +74,19 @@ bytes stay as history; only this version carries the record.
   density functions from inside `decode`. The two numeric shifts (`0`) in
   `island_a`/`island_b` are exact.
 - The two nested nodes (`temperature`, `vegetation`) name **vanilla** noises that
-  the carried pack does not define. Since slice 3 their sampler takes the octave
-  shape from the prepared 26.3 resources
-  (`data/minecraft/worldgen/noise/temperature.json`: `base_octave -10`,
-  `amplitude_modifiers [1.5, 0, 1, 0, 0, 0]`; `vegetation.json`: `base_octave -8`,
-  `[1, 1, 0, 0, 0, 0]`). Trailing zero modifiers are inert and `base_amplitude`
-  cancels in the normalised sum. This is still a stateless seeded gradient noise,
-  **not** bit-identical vanilla Perlin; the assertion is a finite value that is
-  neither the `0.0` config fall-through nor the constant control, never a claim
-  of vanilla amplitude parity.
+  the carried pack does not define. Slice 3 took their octave shapes from the
+  prepared 26.3 resources (temperature `base_octave -10`,
+  `[1.5, 0, 1, 0, 0, 0]`; vegetation `-8`, `[1, 1, 0, 0, 0, 0]`) — copied
+  vanilla parameters in `src/runtime.rs`, flagged by PR #1840 item (b). Slice 7
+  replaces them with port-authored round tuning (temperature first octave -9,
+  amplitudes `[1.0, 0.5, 1.0]`; vegetation -9, `[0.5, 1.0]`): the pin's
+  `DensityFunctionType::decode` receives only the JSON text, with no noise
+  lookup and no child-density handle in the 11cd443 SDK, so no runtime
+  reference to the installed game's shapes exists. The sampler remains a
+  stateless seeded gradient noise, **not** bit-identical vanilla Perlin; the
+  assertion is each node's exact authored-shape readout (temperature
+  -0.203931, vegetation 0.113098 at [0,64,0] seed 20261105), never a claim of
+  vanilla parity. Pinned by `vanilla_noise_shapes_are_port_authored_not_copied`.
 - The pin exposes no seed reader to a command, so `/tectonic density` uses the
   e2e world's seed (`20261105`) explicitly and prints it in its reply.
 
@@ -239,9 +243,12 @@ contribute, or a mod chunk generator that can read a density graph) before the s
   octave/amplitude values. The deviations (no vanilla Perlin parity, string
   shifts sample as 0, fixed seed) are recorded above.
 - **`blocked(no-nested-density-decode)`** — the remaining two custom density
-  function types, `tectonic:invert` (1 file) and `tectonic:config_clamp` (1 file),
-  live only in the blocked vanilla-override set; no active base-pack node uses
-  them, so they stay unregistered with the measured symbol-level reason above.
+  function types, `tectonic:invert` and `tectonic:config_clamp`, stay
+  unregistered with the measured symbol-level reason above. Slice 7 removed
+  the one carried node that named `tectonic:invert`
+  (`__constants/cave/depth_cutoff.json`): the unconditional `overlay.26_1`
+  redefinition's `minecraft:invert` node is carried in the pin's spelling
+  `minecraft:reciprocal` over `input`, so no shipped node names either type.
 
 - **`blocked(no-placement-modifier-registrar)`** — the `overlay.ore_fix` pack
   uses `tectonic:height_stabilized_count` (11 placed-feature files) and the
@@ -544,30 +551,92 @@ and the unmodded control ends FAIL with exit 1 (feature id unknown). Logs:
 `ports/_shared/evidence/tectonic/e2e-warnrecomp-default.log`,
 `e2e-warnrecomp-selftest.log` and `e2e-warnrecomp-control.log`.
 
+## Slice 7 — mojangdata (PR #1840 items 3+4 remainder, 0.1.6, 2026-12-12)
+
+Package **`tectonic.hmod` 79,040 B, SHA-256
+`8d6a156244a8bb47bc056a45759285de24efc9e05ae624bbff4cfa7a2304af22`**
+(version **0.1.6**, pin `11cd4438f756aa5ed1fb90802dfde0cf7a9e38be` +
+mixins `e59da9094f0c2fdda6c627fe9eff22dec6a906f0`). Changelog: stop shipping
+copied vanilla temperature/vegetation noise parameters in the config_noise
+sampler (port-authored shapes instead), and carry the unconditional
+overlay.26_1 redefinitions (iron_chain lanterns; reciprocal depth_cutoff);
+bump to 0.1.6.
+
+Verified first against the **delivered 0.1.5 package** (unzip, not the tree):
+149 entries, 140 data files byte-identical to the tree, and the unpacked
+120-byte census green (`ports/_shared/evidence/tectonic-mojangdata/package-audit-before.log`,
+`package-census-before.log`, both exit 0). Per-item verdicts on the reviewer
+list:
+
+| Item | Verdict on the current package |
+|---|---|
+| (a) `noise/island/{erosion,ridge}.json` vanilla copies | Already fixed in slice 5 (0.1.4): both absent from the 0.1.5 package; `ridges.json` references `minecraft:ridge`, erosion has no dependents. `ocean2.json` likewise omitted for `minecraft:surface_secondary`. Audit-only here. |
+| (a) islands spline tables | Already fixed in slice 5: authored round tuning, sha256 `df2980ee…b3e447` unchanged in the 0.1.5 package. Audit-only. |
+| (a) underground-river `pillars.json` | Already fixed in slice 5: references `minecraft:overworld/caves/pillars` behind the tectonic depth gate (350 B, sha256 `d9de0603…cb2`). Audit-only. |
+| (a) `caves.json` recompositions | Already fixed in slice 6 (0.1.5): authored tuning, census green on the unpacked package. Audit-only. |
+| (b) `runtime.rs` hardcoded vanilla temperature/vegetation params | **Remaining — fixed here.** At 11cd443 `DensityFunctionType::decode` receives only the JSON text (`crates/horizon-mod-vocab/src/world/density_function.rs:15-20`); the SDK exports no noise sampler and no child-density lookup, so runtime-referencing the game's shapes is impossible. The copied shapes (temperature -10 `[1.5, 0, 1]`, vegetation -8 `[1, 1]`) are replaced with port-authored round tuning (both first octave -9; temperature `[1.0, 0.5, 1.0]`, vegetation `[0.5, 1.0]`), TDD red first (`unit-test-red.log`: `left: (-10, [1.5, 0.0, 1.0])`), pinned by the new `vanilla_noise_shapes_are_port_authored_not_copied` test. Readouts at [0,64,0] seed 20261105 move temperature -0.067224 → -0.203931 and vegetation 0.051758 → 0.113098; the other five readouts are unchanged. Dropping the family instead would sample the `(0, [1.0])` fall-through (exactly 0.0 at integer coordinates, the slice-3 defect), so authored tuning is the smallest faithful fix, recorded above as a deviation. |
+| (c) listing authors lacked Apollo | Package already credits Apollo: `authors = ["Apollo (upstream, MIT)", "AdLf0208 (port)"]` in `horizon-mod.toml` (and in the 0.1.5 package). The MR !1840 entry on its branch (`github/fork/AdLf0208/submit/tectonic-0.1.0`, sha `0495ef6f…`) still reads exactly `authors = ["AdLf0208"]` — divergence reported to the orchestrator, not edited here (evidence: `entry-before.log`). |
+| (d) icon attribution missing in listing | Report only: the entry carries `icon = "icons/tectonic.png"` and the file exists on the MR branch (120,058 B, content sha256 `8779f485…b356`; not merged to `main`, where both entry and icon 404). It is not the jar's `pack.png` (27,720 B, sha256 `851f8034…ae1`), and no attribution/credit for the icon appears in the entry. The package itself carries no `icon.png` (0 png entries). |
+
+Completed inherited half-carry: the tree already contained the overlays
+slice's `tools/carry.py` 26_1 contract and the e2e lanterns leg (an earlier
+session stopped before regenerating data), so completing it here was
+required for the port's own contract/e2e to pass: `carry.py --check` red
+with 5 problems (`carry-red.log`), then `--write` changed exactly two files
+(`lanterns.json`: `minecraft:chain`, absent from 26.3, → `minecraft:iron_chain`
+from the overlay; `depth_cutoff.json`: `tectonic:invert` → `minecraft:reciprocal`
+over `input`), check green (`carry-green.log`, 140 files + lang), census
+green (42 minecraft references, was 41).
+
+Ladder (logs in `ports/_shared/evidence/tectonic-mojangdata/`): unit 15
+passed (new test red first, above); clippy `-D warnings` exit 0; fmt exit 0;
+package build twice through the slot with the pin tool on PATH
+(`BUILD_LOCAL=1` scoped to the package build, source check and fits steps
+only), identical sha256 both times — the tree `Cargo.lock` must be absent
+for the build, or the builder packs it and `verify-sdk-package` fails R10
+(first attempt recorded in `verify-sdk-package.log`, rebuilt without it);
+pin-tool source check (106 API items, Made for 11cd443), package `check`
+(0.1.6, native-1/11cd443) and `fits ... --build 11cd443` exit 0;
+`verify-sdk-package.py tectonic` 1/1; unpack census: 149 entries, the four
+omitted noises absent, census green.
+
+In game (seed 20261105, The End arena; logs in
+`ports/_shared/evidence/tectonic/e2e-mojangdata-{default,selftest,control}.log`):
+default `PASS`/`EXIT:0` — feature places 1 ice, lanterns place 6
+`minecraft:iron_chain`, tag matches, all seven readouts at their pinned
+values (the five slice-5 values unchanged; temperature -0.203931 and
+vegetation 0.113098 at the authored shapes), census green in-run;
+`SELFTEST=vanillatables` ends `FAIL`/`EXIT:1`; unmodded control ends
+`FAIL`/`EXIT:1` (feature id unknown). No screenshot was taken in this run
+(the e2e launches offscreen but asserts only through `ctl` text), so there
+is no rendered frame to inspect; stated explicitly rather than claimed.
+
 ## Next slice
 
-**Family:** the eight uncarried overlay packs in the jar (terratonic,
-terratonic_26_2, 26_1, 26_2, clifftree, ultrasmooth, no_carvers, ore_fix and
-experimental jungle_pillars) — a census-at-120-bytes and expressibility audit
-of their redefinitions of the base files, before any of them is carried.
+**Family:** the remaining uncarried overlay packs in the jar (terratonic,
+terratonic_26_2 — inactive as shipped, no pack.mcmeta entry — 26_2,
+clifftree, ultrasmooth, no_carvers, ore_fix and experimental
+jungle_pillars; 26_1 is carried since slice 7) — a census-at-120-bytes and
+expressibility audit of their redefinitions of the base files, before any
+of them is carried.
 
 **Gap line:** the deferred overlay packs row in the slice-1 census above
-(8 packs, each a re-definition of the base files) and the
-`blocked(no-lithostitched-registrar)` /
+and the `blocked(no-lithostitched-registrar)` /
 `blocked(no-placement-modifier-registrar)` rows in Gaps, which bound which
 overlay files could ship at this pin.
 
-**Tier fit:** `data` (worldgen) — same shape as slices 5 and 6: inventory
-each overlay from the jar, census it at the lowered threshold, and record a
+**Tier fit:** `data` (worldgen) — same shape as slices 5–7: inventory each
+overlay from the jar, census it at the lowered threshold, and record a
 per-file disposition (reference, authored tuning, or blocked with the
 symbol) in the port tree before any overlay content is packed.
 
-**Concrete `ctl` assertion:** staging any overlay the audit finds expressible
-must keep the in-game proof identical — all seven `/tectonic density`
-readouts still equal their exact values at seed 20261105 (continents
--0.096022 through vegetation 0.051758), the placed-feature ice count is still
-1, and `tools/census_vanilla.py` at the 120-byte threshold passes over the
-staged tree, with `SELFTEST=vanillatables` still ending FAIL with exit 1.
-The vanilla-override delivery channel (slice 4) stays blocked and is
-re-checked only if a new pin ships a world-datapack channel; do not re-test
-R11 (closed, `r11-recheck.log`).
+**Concrete `ctl` assertion:** staging any overlay the audit finds
+expressible must keep the in-game proof identical — all seven
+`/tectonic density` readouts still equal their exact values at seed
+20261105 (continents -0.096022, temperature -0.203931, vegetation
+0.113098), the placed-feature ice count is still 1 and the lanterns place
+`minecraft:iron_chain`, and `tools/census_vanilla.py` at the 120-byte
+threshold passes over the staged tree, with `SELFTEST=vanillatables`
+still ending FAIL with exit 1. The vanilla-override delivery channel
+(slice 4) stays blocked and is re-checked only if a new pin ships a
+world-datapack channel; do not re-test R11 (closed, `r11-recheck.log`).
