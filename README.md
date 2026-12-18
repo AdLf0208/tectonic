@@ -4,7 +4,7 @@
 > caves. Upstream: <https://github.com/Apollounknowndev/tectonic> (Apollo, MIT).
 
 This is a **clean-room Rust rewrite** of Tectonic for Horizon (Minecraft Java
-26.3), pinned to SDK `0a875da91dbb0fdcb7ba8c42c11341aa229af51a` and horizon-mixins
+26.3), pinned to SDK `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` and horizon-mixins
 `e59da9094f0c2fdda6c627fe9eff22dec6a906f0`.
 
 ## What this version implements
