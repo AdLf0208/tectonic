@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # In-game check for Tectonic slice 1 (the carried data, not terrain replacement).
 #
-# The game is built by `ports/tools/launcher-game.sh build tectonic`, which compiles
-# this port's flat .hmod (Rust + data) into a Nightly 0a875da game. `eval` its `env`
+# The game is built by `ports/tools/gh-slice.sh prepare (hosted) tectonic`, which compiles
+# this port's flat .hmod (Rust + data) into a Nightly at the port's pin. `eval` its `env`
 # for GAME, CTL, CONTROL_GAME, RES, SOCK and E2E_TMP.
 #
 # Default run (the modded game):
@@ -43,8 +43,8 @@
 set -euo pipefail
 export LC_ALL=C
 
-CAMPAIGN=/home/adlf/Desktop/all_the_mods_10_rust_rewrite
-PORT=$CAMPAIGN/ports/tectonic
+CAMPAIGN=${CAMPAIGN:-$PWD}
+PORT=${PORT:-$CAMPAIGN}
 CTL=${CTL:-}
 GAME=${GAME:-}
 RES=${RES:-${HORIZON_RES:-/home/adlf/Desktop/horizon/.local/horizon-client/26.3}}
@@ -53,7 +53,7 @@ E2E_TMP=${E2E_TMP:-/tmp/opencode}
 SELFTEST=${SELFTEST:-0}
 TAG_SELFTEST=${TAG_SELFTEST:-0}
 
-[ -n "$CTL" ] && [ -n "$GAME" ] || { echo "missing CTL/GAME: eval \"\$(ports/tools/launcher-game.sh env tectonic)\"" >&2; exit 1; }
+[ -n "$CTL" ] && [ -n "$GAME" ] || { echo "missing CTL/GAME: eval \"\$(ports/tools/hosted workflow env (gh-slice.sh) tectonic)\"" >&2; exit 1; }
 [ -x "$CTL" ] || { echo "missing horizon-ctl: $CTL" >&2; exit 1; }
 [ -x "$GAME" ] || { echo "missing horizon-client: $GAME" >&2; exit 1; }
 [ -d "$RES/assets" ] || { echo "missing prepared resources: $RES" >&2; exit 1; }
@@ -152,7 +152,7 @@ echo "carried feature: minecraft:ice -> $ice"
 if [ "$SELFTEST" = 1 ]; then
     # Inverted assertion: the ice MUST be absent. It is present, so this leg fails.
     grep -q 'Successfully filled' <<<"$ice" \
-        && fail "SELFTEST: the ice is present; the inverted assertion expected none"
+        && fail "SELFTEST: the ice is present; the inverted assertion expected none (selftest, must fail)"
     echo "SELFTEST: no ice (unexpected)"
 else
     grep -q 'Successfully filled' <<<"$ice" || fail "the carried feature placed no minecraft:ice ($ice)"
@@ -182,7 +182,7 @@ echo "tag reply: $(echo "$tag_reply" | jq -c . 2>/dev/null | head -c 160)"
 tag_chat=$(echo "$tag_reply" | jq -r '.chat[0] // ""' 2>/dev/null || echo "")
 if [ "$TAG_SELFTEST" = 1 ]; then
     grep -q 'Test passed' <<<"$tag_chat" \
-        && fail "TAG_SELFTEST: the tag matched; the inverted assertion expected no match"
+        && fail "TAG_SELFTEST: the tag matched; the inverted assertion expected no match (selftest: must fail)"
     echo "TAG_SELFTEST: no match (unexpected)"
 else
     grep -q 'Test passed' <<<"$tag_chat" || fail "the carried tag did not match blackstone: $tag_reply"
@@ -223,7 +223,7 @@ if [ "$SELFTEST" = density ]; then
     # Inverted assertion: require the noise node to equal the constant
     # control. It does not, so this leg is fail-capable and ends EXIT:1.
     [ "$noise_value" = "$const_value" ] \
-        || fail "SELFTEST=density: noise $noise_value != constant $const_value"
+        || fail "SELFTEST=density: noise $noise_value != constant $const_value (selftest: must fail)"
 else
     # The exact value is pinned by the unit test; the constant is upstream's
     # deep_ocean_depth default. A sampler that fell through to 0.0 or to the
@@ -272,7 +272,7 @@ if [ "$SELFTEST" = density-nested ]; then
     # carried constant control. It does not, so this leg ends EXIT:1 and proves
     # the loop above can fail.
     [ "$temperature_value" = "$const_value" ] \
-        || fail "SELFTEST=density-nested: temperature $temperature_value != constant $const_value"
+        || fail "SELFTEST=density-nested: temperature $temperature_value != constant $const_value (selftest: must fail)"
 fi
 
 ctl chat "/tectonic density no_such_node 0 64 0" >/dev/null
@@ -295,7 +295,7 @@ if [ "$SELFTEST" = vanillatables ]; then
     # Inverted assertion: require flagged copies to exist. The census is
     # green, so this leg fails as designed.
     [ "$census_rc" != 0 ] \
-        || fail "SELFTEST=vanillatables: census is green; the inverted assertion expected flagged vanilla copies"
+        || fail "SELFTEST=vanillatables: census is green; the inverted assertion expected flagged vanilla copies (selftest: must fail)"
 else
     [ "$census_rc" = 0 ] \
         || fail "vanillatables census flagged packaged copies (exit $census_rc)"

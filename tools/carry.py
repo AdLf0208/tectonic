@@ -30,7 +30,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CAMPAIGN = ROOT.parent.parent
 JAR = CAMPAIGN / "ports/_shared/licence-cache/tectonic.jar"
 PACK = "resourcepacks/tectonic/"
-PORT_PACK = CAMPAIGN / "ports/_shared/pins/horizon-11cd443/target/fast/horizon-port-pack"
+PORT_PACK = CAMPAIGN / "ports/_shared/pins/horizon-7ec3f5b/target/fast/horizon-port-pack"
 
 # The custom density-function types named by the carried data, and the one this
 # slice actually registers. Keep in sync with src/runtime.rs::custom_types().
@@ -454,7 +454,7 @@ def write_minecraft_overrides():
         raise SystemExit(
             f"missing {PORT_PACK}; build it with: "
             "cargo build -p horizon-port-pack-cli --profile fast "
-            "(in ports/_shared/pins/horizon-11cd443)")
+            "(in ports/_shared/pins/horizon-7ec3f5b)")
     work = Path(tempfile.mkdtemp(prefix="tectonic-upgrade-"))
     src = work / "in"
     with zipfile.ZipFile(JAR) as zf:
